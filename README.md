@@ -123,6 +123,9 @@ requests. It:
 CI is compile-only. Signing and on-device installation require your own credentials and
 entitlements, so they are intentionally not part of CI.
 
+> macOS runners consume Actions minutes at 10×. On a private repository, make sure the
+> account's payment method and spending limit allow macOS runners before relying on the badge.
+
 ## Installation
 
 Black Bundle embeds its own loopback packet tunnel. Installation is fully offline after setup:
