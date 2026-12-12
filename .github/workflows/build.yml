@@ -1,0 +1,83 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Xcode simulator build
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Validate plists
+        run: |
+          plutil -lint Misasigner/Info.plist
+          plutil -lint Misasigner/BlackBundle.entitlements
+          plutil -lint Misasigner/BlackBundle-TrollStore.entitlements
+          plutil -lint TunnelProvider/Info.plist
+          plutil -lint TunnelProvider/TunnelProvider.entitlements
+
+      - name: Resolve Swift packages
+        run: |
+          xcodebuild \
+            -project Misasigner.xcodeproj \
+            -scheme BlackBundle \
+            -resolvePackageDependencies
+
+      - name: Build for simulator
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Misasigner.xcodeproj \
+            -scheme BlackBundle \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -quiet \
+            build
+
+      - name: Upload simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlackBundle-simulator
+          path: build/Build/Products/Debug-iphonesimulator/BlackBundle.app
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Summary
+        if: success()
+        run: |
+          echo "## Black Bundle build passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Xcode: $(xcodebuild -version | head -1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Target: BlackBundle (simulator, unsigned)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Artifact: **BlackBundle-simulator**" >> "$GITHUB_STEP_SUMMARY"

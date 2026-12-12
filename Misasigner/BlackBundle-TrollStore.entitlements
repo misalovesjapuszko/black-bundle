@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	Optional entitlements for the direct MobileInstallation path.
+
+	Do NOT add this file to the normal target: a regular development or App Store
+	profile does not grant this entitlement and signing the app with it will fail
+	to install. Use it only when re-signing Black Bundle with a signer that allows
+	private entitlements (TrollStore, a jailbroken device, or a specially
+	provisioned enterprise certificate).
+	-->
+	<key>com.apple.private.mobileinstall.allowedSPI</key>
+	<array>
+		<string>Install</string>
+	</array>
+</dict>
+</plist>
