@@ -117,11 +117,12 @@ requests. It:
 - selects the latest stable Xcode on a macOS runner,
 - validates every plist and entitlement file,
 - resolves the Swift packages,
-- builds `BlackBundle` for the iOS Simulator with code signing disabled,
-- uploads the unsigned simulator `.app` as a build artifact.
+- builds `BlackBundle` for a generic iOS device with code signing disabled,
+- packages and uploads an unsigned `BlackBundle-unsigned.ipa` artifact.
 
 CI is compile-only. Signing and on-device installation require your own credentials and
-entitlements, so they are intentionally not part of CI.
+entitlements, so they are intentionally not part of CI. The uploaded IPA must be signed before
+it can be installed.
 
 > macOS runners consume Actions minutes at 10×. On a private repository, make sure the
 > account's payment method and spending limit allow macOS runners before relying on the badge.
@@ -176,7 +177,7 @@ finishes.
 | `Misasigner/CredentialsView.swift` | Certificate and profile management |
 | `Misasigner/SettingsView.swift` | Speed, refresh, storage, device install, about |
 | `TunnelProvider/PacketTunnelProvider.swift` | Local loopback Network Extension |
-| `.github/workflows/build.yml` | GitHub Actions simulator build |
+| `.github/workflows/build.yml` | GitHub Actions unsigned IPA build |
 
 ## Security
 

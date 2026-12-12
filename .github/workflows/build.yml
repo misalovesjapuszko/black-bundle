@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Xcode simulator build
+    name: Xcode unsigned IPA
     runs-on: macos-15
     timeout-minutes: 60
 
@@ -49,15 +49,15 @@ jobs:
             -scheme BlackBundle \
             -resolvePackageDependencies
 
-      - name: Build for simulator
+      - name: Build unsigned device app
         run: |
           set -o pipefail
           xcodebuild \
             -project Misasigner.xcodeproj \
             -scheme BlackBundle \
-            -configuration Debug \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -65,11 +65,24 @@ jobs:
             -quiet \
             build
 
-      - name: Upload simulator app
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/BlackBundle.app"
+          test -d "$APP_PATH"
+          test -d "$APP_PATH/PlugIns/TunnelProvider.appex"
+          lipo -info "$APP_PATH/BlackBundle"
+
+          rm -rf Payload BlackBundle-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry BlackBundle-unsigned.ipa Payload
+          ls -lh BlackBundle-unsigned.ipa
+
+      - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: BlackBundle-simulator
-          path: build/Build/Products/Debug-iphonesimulator/BlackBundle.app
+          name: BlackBundle-unsigned-ipa
+          path: BlackBundle-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
 
@@ -79,5 +92,7 @@ jobs:
           echo "## Black Bundle build passed" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "- Xcode: $(xcodebuild -version | head -1)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Target: BlackBundle (simulator, unsigned)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Artifact: **BlackBundle-simulator**" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Target: BlackBundle (device, unsigned)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Artifact: **BlackBundle-unsigned-ipa**" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "The IPA is unsigned. Sign it with your certificate and provisioning profile before installing." >> "$GITHUB_STEP_SUMMARY"
