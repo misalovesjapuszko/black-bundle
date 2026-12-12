@@ -33,7 +33,7 @@ Wi-Fi or a home network.
 
 ## Highlights
 
-| | |
+| Capability | Detail |
 | --- | --- |
 | **Signer** | On-device re-signing with bundle ID, name, version, and minimum iOS rewrites |
 | **Speed** | Persistent Mach-O signature cache + uncompressed fast mode |
