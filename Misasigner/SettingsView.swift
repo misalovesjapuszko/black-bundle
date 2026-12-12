@@ -138,7 +138,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Refresh")
                 } footer: {
-                    Text("Auto-refresh runs when Black Bundle opens; iOS does not allow reliable background signing. Keep the app open until it finishes. It re-signs and, when Device install is set up, reinstalls with the newest imported profile. It cannot issue a new profile, so import a fresh .mobileprovision before the current one expires.")
+                    Text("Auto-refresh runs when Black Bundle opens; iOS does not allow reliable background signing. Keep the app open until it finishes. With an Apple Account signed in it requests a fresh profile from Apple; otherwise it uses the newest imported profile. It still cannot create a profile without Apple Account or a fresh .mobileprovision.")
                 }
 
                 Section {

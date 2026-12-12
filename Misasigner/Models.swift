@@ -102,6 +102,57 @@ struct SigningCredential: Identifiable, Codable, Hashable, Sendable {
     var teamIdentifier: String? = nil
     var generatedByAppleAccount: Bool = false
 
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case fileName
+        case subjectCommonName
+        case organizationName
+        case keyAlgorithm
+        case expirationDate
+        case importedAt
+        case serialNumber
+        case teamIdentifier
+        case generatedByAppleAccount
+    }
+
+    init(
+        id: UUID,
+        fileName: String,
+        subjectCommonName: String,
+        organizationName: String?,
+        keyAlgorithm: String,
+        expirationDate: Date,
+        importedAt: Date,
+        serialNumber: String? = nil,
+        teamIdentifier: String? = nil,
+        generatedByAppleAccount: Bool = false
+    ) {
+        self.id = id
+        self.fileName = fileName
+        self.subjectCommonName = subjectCommonName
+        self.organizationName = organizationName
+        self.keyAlgorithm = keyAlgorithm
+        self.expirationDate = expirationDate
+        self.importedAt = importedAt
+        self.serialNumber = serialNumber
+        self.teamIdentifier = teamIdentifier
+        self.generatedByAppleAccount = generatedByAppleAccount
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        fileName = try container.decode(String.self, forKey: .fileName)
+        subjectCommonName = (try? container.decodeIfPresent(String.self, forKey: .subjectCommonName)) ?? ""
+        organizationName = try? container.decodeIfPresent(String.self, forKey: .organizationName)
+        keyAlgorithm = (try? container.decodeIfPresent(String.self, forKey: .keyAlgorithm)) ?? ""
+        expirationDate = try container.decode(Date.self, forKey: .expirationDate)
+        importedAt = try container.decode(Date.self, forKey: .importedAt)
+        serialNumber = try? container.decodeIfPresent(String.self, forKey: .serialNumber)
+        teamIdentifier = try? container.decodeIfPresent(String.self, forKey: .teamIdentifier)
+        generatedByAppleAccount = (try? container.decodeIfPresent(Bool.self, forKey: .generatedByAppleAccount)) ?? false
+    }
+
     var displayName: String {
         subjectCommonName.isEmpty ? fileName : subjectCommonName
     }

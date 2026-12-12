@@ -80,6 +80,7 @@ final class AppModel {
     var appleAnisetteServerID: String = AnisetteServer.bundled[0].address
     var appleBusy = false
     var appleCertificateSerial: String?
+    var appleProfileNeedsRefresh = false
     var showAppleAccount = false
     var showCredentials = false
     var showStoreSources = false
@@ -229,16 +230,25 @@ final class AppModel {
         }
 
         if storeSources.isEmpty {
-            storeSources = StoreService.recommendedSources()
-            saveState()
+            let seeded = defaults.bool(forKey: "blackbundle.didSeedStoreSources")
+            if !seeded {
+                storeSources = StoreService.recommendedSources()
+                defaults.set(true, forKey: "blackbundle.didSeedStoreSources")
+                saveState()
+            }
+        } else {
+            defaults.set(true, forKey: "blackbundle.didSeedStoreSources")
         }
         if appleAccount != nil {
             appleSessionToken = AppleSessionVault.load()
+            if appleSessionToken == nil {
+                appleAuthState = .failed("Sign in again to restore the Apple Account session.")
+            }
         }
     }
 
     func bootstrapStore() async {
-        guard storeSources.isEmpty || storeApps.isEmpty else { return }
+        guard !storeSources.isEmpty, storeApps.isEmpty else { return }
         await refreshStore()
     }
 
@@ -404,6 +414,13 @@ final class AppModel {
         } catch {
             autoInstallAfterSigning = nil
             storeActionStatus = nil
+            if let appleError = error as? AppleAccountError {
+                appleAuthState = .failed(appleError.localizedDescription)
+                appleAuthMessage = appleError.localizedDescription
+                if case .sessionExpired = appleError {
+                    showAppleAccount = true
+                }
+            }
             presentError("Install failed", error.localizedDescription)
         }
     }
@@ -529,6 +546,7 @@ final class AppModel {
             appleTeams = teamRecords
             appleSession = session
             appleSessionToken = token
+            appleSigningTeam = nil
             appleCertificateSerial = nil
             appleAuthState = .ready
             appleAuthMessage = "Signed in as \(record.displayName)."
@@ -546,7 +564,10 @@ final class AppModel {
 
     func submitTwoFactorCode() {
         let code = appleTwoFactorCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !code.isEmpty else { return }
+        guard !code.isEmpty else {
+            cancelTwoFactor()
+            return
+        }
         appleTwoFactorPrompt = false
         appleTwoFactorCode = ""
         appleAuthState = .signingIn
@@ -600,6 +621,7 @@ final class AppModel {
         appleSessionToken = nil
         appleSigningTeam = nil
         appleCertificateSerial = nil
+        appleProfileNeedsRefresh = false
         appleAuthState = .signedOut
         appleAuthMessage = nil
         appleNeedsTeamSelection = false
@@ -645,6 +667,7 @@ final class AppModel {
         let session = try await ensureAppleSession()
         let team = try await currentAppleTeam(session: session)
 
+        try await ensureAppleDeviceRegistered(team: team, session: session)
         let credential = try await ensureAppleCertificate(team: team, session: session)
         let profileResult = try await ensureAppleProfile(
             team: team,
@@ -655,19 +678,44 @@ final class AppModel {
         return (credential, profileResult.profile, profileResult.wildcard)
     }
 
+    private func ensureAppleDeviceRegistered(
+        team: ALTTeam,
+        session: ALTAppleAPISession
+    ) async throws {
+        guard let udid = PairingInstaller.deviceUDID else {
+            throw AppleAccountError.missingUDID
+        }
+        let devices = try await AppleSignInBridge.fetchDevices(team: team, session: session)
+        if devices.contains(where: { $0.identifier.caseInsensitiveCompare(udid) == .orderedSame }) {
+            return
+        }
+        let deviceType: ALTDeviceType = UIDevice.current.userInterfaceIdiom == .pad ? .ipad : .iphone
+        _ = try await AppleSignInBridge.registerDevice(
+            name: UIDevice.current.name,
+            identifier: udid,
+            type: deviceType,
+            team: team,
+            session: session
+        )
+    }
+
     private func ensureAppleCertificate(
         team: ALTTeam,
         session: ALTAppleAPISession
     ) async throws -> SigningCredential {
-        if let existing = credentials.first(where: {
-            $0.generatedByAppleAccount
-                && $0.teamIdentifier == team.identifier
-                && !$0.isExpired
+        let certificates = try await AppleSignInBridge.fetchCertificates(team: team, session: session)
+
+        if let existing = credentials.first(where: { credential in
+            credential.generatedByAppleAccount
+                && credential.teamIdentifier == team.identifier
+                && !credential.isExpired
+                && credential.serialNumber.map { serial in
+                    certificates.contains(where: { $0.serialNumber == serial })
+                } ?? false
         }) {
             return existing
         }
 
-        let certificates = try await AppleSignInBridge.fetchCertificates(team: team, session: session)
         guard certificates.isEmpty else {
             throw AppleAccountError.certificateConflict
         }
@@ -685,6 +733,7 @@ final class AppModel {
             serialNumber: certificate.serialNumber
         )
         appleCertificateSerial = certificate.serialNumber
+        appleProfileNeedsRefresh = true
         return credential
     }
 
@@ -694,7 +743,8 @@ final class AppModel {
         bundleIdentifier: String,
         forceRefresh: Bool
     ) async throws -> (profile: ProvisioningProfileRecord, wildcard: Bool) {
-        if !forceRefresh,
+        let shouldRefresh = forceRefresh || appleProfileNeedsRefresh
+        if !shouldRefresh,
            let existing = profiles.first(where: {
                $0.teamIdentifier == team.identifier
                    && $0.isWildcard
@@ -721,17 +771,19 @@ final class AppModel {
 
         if let wildcard {
             do {
-                let profile = try await AppleSignInBridge.fetchProfile(
+                let profile = try await AppleSignInBridge.fetchFreshProfile(
                     appID: wildcard,
                     deviceType: .iphone,
                     team: team,
-                    session: session
+                    session: session,
+                    deleteExisting: shouldRefresh
                 )
                 let record = try await storeGeneratedProfile(
                     data: profile.data,
                     name: profile.name,
                     teamIdentifier: team.identifier
                 )
+                appleProfileNeedsRefresh = false
                 return (record, true)
             } catch {
                 // Fall through to an explicit App ID profile if the account
@@ -754,17 +806,19 @@ final class AppModel {
         guard let explicit else {
             throw AppleAccountError.appID("Apple did not return an App ID for \(bundleIdentifier).")
         }
-        let profile = try await AppleSignInBridge.fetchProfile(
+        let profile = try await AppleSignInBridge.fetchFreshProfile(
             appID: explicit,
             deviceType: .iphone,
             team: team,
-            session: session
+            session: session,
+            deleteExisting: shouldRefresh
         )
         let record = try await storeGeneratedProfile(
             data: profile.data,
             name: profile.name,
             teamIdentifier: team.identifier
         )
+        appleProfileNeedsRefresh = false
         return (record, false)
     }
 
@@ -1234,12 +1288,16 @@ final class AppModel {
         profileID: UUID,
         options: SignOptions
     ) {
-        guard signingSession == nil,
+        guard signingSession?.isRunning != true,
               !autoRefreshRunning,
               refreshingAppIDs.isEmpty,
               installingAppID == nil,
               let app = apps.first(where: { $0.id == appID }) else {
             return
+        }
+
+        if signingSession != nil {
+            signingSession = nil
         }
 
         let session = SigningSession(appID: appID, appName: app.displayName)

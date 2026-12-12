@@ -63,6 +63,33 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+
+## AltSign (SideStore Swift package)
+
+- Project: https://github.com/SideStore/AltSign
+- Upstream: https://github.com/rileytestut/AltSign
+- License: MIT heritage (the original AltSign is MIT)
+- Use: Apple Account authentication, team/device/certificate/App ID/provisioning profile
+  operations. Vendored as a local Swift package under `Vendor/AltSign`.
+
+Black Bundle's Apple Account flow is built on SideStore's Swift AltSign port, which in turn is
+derived from Riley Testut's AltSign.
+
+## OpenSSL
+
+- Project: https://github.com/krzyzanowskim/OpenSSL
+- License: Apache License 2.0
+- Use: PKCS#12 import/export and certificate request handling through AltSign.
+
+## AltSign native dependencies
+
+- ldid: https://github.com/SideStore/ldid (MIT)
+- libplist: https://github.com/libimobiledevice/libplist (LGPL-2.1)
+- corecrypto: Apple open-source corecrypto (Apache-2.0)
+- minizip-ng: https://github.com/zlib-ng/minizip-ng (zlib license)
+
+These are compiled as part of the vendored AltSign package. Their licenses remain in effect.
+
 ## zsign
 
 - Project: https://github.com/zhlynn/zsign

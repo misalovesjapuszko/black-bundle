@@ -112,6 +112,12 @@ struct AppleAccountView: View {
             LabeledContent("Team", value: account.teamName)
             LabeledContent("Team ID", value: account.teamIdentifier)
             LabeledContent("Type", value: account.teamType)
+
+            if model.appleAuthState != .ready {
+                Button("Sign Out and Sign In Again", role: .destructive) {
+                    model.signOutApple()
+                }
+            }
         } header: {
             Text("Account")
         }

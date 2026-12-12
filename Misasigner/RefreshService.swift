@@ -66,7 +66,7 @@ enum RefreshNotifications {
 
         let content = UNMutableNotificationContent()
         content.title = "Refresh \(app.displayName)"
-        content.body = "The signing profile expires \(Formatters.day(expiration)). Import a fresh profile if needed, then refresh to keep the app working."
+        content.body = "The signing profile expires \(Formatters.day(expiration)). Open Black Bundle to refresh automatically, or import a fresh profile if auto-refresh is off."
         content.sound = .default
         content.userInfo = ["appID": app.id.uuidString]
 

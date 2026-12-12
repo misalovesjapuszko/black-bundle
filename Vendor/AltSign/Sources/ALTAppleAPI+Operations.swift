@@ -28,7 +28,7 @@ public extension ALTAppleAPI {
         return result
     }
     
-    func fetchTeams(for account: ALTAccount, session: ALTAppleAPISession, completionHandler: @escaping ([ALTTeam]?, Error?) -> Void) {
+    public func fetchTeams(for account: ALTAccount, session: ALTAppleAPISession, completionHandler: @escaping ([ALTTeam]?, Error?) -> Void) {
         verboseLog("[AltSign] fetchTeams starting for account: \(account.appleID)")
         let url = URL(string: "listTeams.action", relativeTo: self.baseURL)!
         
@@ -62,7 +62,7 @@ public extension ALTAppleAPI {
     }
     
     /* Devices */
-    func fetchDevices(for team: ALTTeam, types: ALTDeviceType, session: ALTAppleAPISession, completionHandler: @escaping ([ALTDevice]?, Error?) -> Void) {
+    public func fetchDevices(for team: ALTTeam, types: ALTDeviceType, session: ALTAppleAPISession, completionHandler: @escaping ([ALTDevice]?, Error?) -> Void) {
         verboseLog("[AltSign] fetchDevices starting for team: \(team.name), types: \(types)")
         let url = URL(string: "ios/listDevices.action", relativeTo: self.baseURL)!
         
@@ -94,7 +94,7 @@ public extension ALTAppleAPI {
         }
     }
     
-    func registerDevice(name: String, identifier: String, type: ALTDeviceType, team: ALTTeam, session: ALTAppleAPISession, completionHandler: @escaping (ALTDevice?, Error?) -> Void) {
+    public func registerDevice(name: String, identifier: String, type: ALTDeviceType, team: ALTTeam, session: ALTAppleAPISession, completionHandler: @escaping (ALTDevice?, Error?) -> Void) {
         verboseLog("[AltSign] registerDevice starting with name: \(name), identifier: \(identifier), type: \(type)")
         let url = URL(string: "ios/addDevice.action", relativeTo: self.baseURL)!
         
@@ -140,7 +140,7 @@ public extension ALTAppleAPI {
     }
     
     /* Certificates */
-    func fetchCertificates(for team: ALTTeam, session: ALTAppleAPISession, 
+    public func fetchCertificates(for team: ALTTeam, session: ALTAppleAPISession, 
                            types: [String] = ["IOS_DEVELOPMENT", "DEVELOPMENT"], 
                            completionHandler: @escaping ([ALTX509Certificate]?, Error?) -> Void) 
     {
@@ -180,7 +180,7 @@ public extension ALTAppleAPI {
         }
     }
     
-    func addCertificate(machineName: String, to team: ALTTeam, session: ALTAppleAPISession, completionHandler: @escaping (ALTCertificate?, Error?) -> Void) {
+    public func addCertificate(machineName: String, to team: ALTTeam, session: ALTAppleAPISession, completionHandler: @escaping (ALTCertificate?, Error?) -> Void) {
         verboseLog("[AltSign] addCertificate starting with machineName: \(machineName)")
         guard let request = ALTCertificateRequest.makeRequest() else {
             completionHandler(nil, NSError(domain: ALTAppleAPIErrorDomain, code: ALTAppleAPIError.invalidCertificateRequest.rawValue, userInfo: nil))
@@ -229,7 +229,7 @@ public extension ALTAppleAPI {
         }
     }
     
-    func revoke(_ certificate: ALTX509Certificate, for team: ALTTeam, session: ALTAppleAPISession, completionHandler: @escaping (Bool, Error?) -> Void) {
+    public func revoke(_ certificate: ALTX509Certificate, for team: ALTTeam, session: ALTAppleAPISession, completionHandler: @escaping (Bool, Error?) -> Void) {
         verboseLog("[AltSign] revoke certificate starting for: \(certificate.name ?? "nil") (ID: \(certificate.identifier ?? "nil"))")
         let url = URL(string: "certificates/\(certificate.identifier ?? "nil")", relativeTo: self.servicesBaseURL)!
         var request = URLRequest(url: url)
@@ -260,7 +260,7 @@ public extension ALTAppleAPI {
     }
     
     /* App IDs */
-    func fetchAppIDs(for team: ALTTeam, session: ALTAppleAPISession, completionHandler: @escaping ([ALTAppID]?, Error?) -> Void) {
+    public func fetchAppIDs(for team: ALTTeam, session: ALTAppleAPISession, completionHandler: @escaping ([ALTAppID]?, Error?) -> Void) {
         verboseLog("[AltSign] fetchAppIDs starting for team: \(team.name)")
         let url = URL(string: "ios/listAppIds.action", relativeTo: self.baseURL)!
         
@@ -289,7 +289,7 @@ public extension ALTAppleAPI {
         }
     }
     
-    func addAppID(withName name: String, bundleIdentifier: String, team: ALTTeam, session: ALTAppleAPISession, completionHandler: @escaping (ALTAppID?, Error?) -> Void) {
+    public func addAppID(withName name: String, bundleIdentifier: String, team: ALTTeam, session: ALTAppleAPISession, completionHandler: @escaping (ALTAppID?, Error?) -> Void) {
         verboseLog("[AltSign] addAppID starting with name: \(name), bundleIdentifier: \(bundleIdentifier)")
         let url = URL(string: "ios/addAppId.action", relativeTo: self.baseURL)!
         

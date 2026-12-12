@@ -849,4 +849,36 @@ enum AppleSignInBridge {
             session: session
         )
     }
+
+    static func deleteProfile(
+        _ profile: ALTProvisioningProfile,
+        team: ALTTeam,
+        session: ALTAppleAPISession
+    ) async throws {
+        try await ALTAppleAPI.sharedAPI.deleteProvisioningProfile(profile, for: team, session: session)
+    }
+
+    static func fetchFreshProfile(
+        appID: ALTAppID,
+        deviceType: ALTDeviceType,
+        team: ALTTeam,
+        session: ALTAppleAPISession,
+        deleteExisting: Bool
+    ) async throws -> ALTProvisioningProfile {
+        if deleteExisting,
+           let existing = try? await fetchProfile(
+               appID: appID,
+               deviceType: deviceType,
+               team: team,
+               session: session
+           ) {
+            try? await deleteProfile(existing, team: team, session: session)
+        }
+        return try await fetchProfile(
+            appID: appID,
+            deviceType: deviceType,
+            team: team,
+            session: session
+        )
+    }
 }

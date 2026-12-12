@@ -162,7 +162,11 @@ struct StoreView: View {
                         Text(account.displayName)
                             .font(.headline)
                             .lineLimit(1)
-                        StatusBadge(kind: .signed, text: "Ready")
+                        if model.appleAuthState == .ready {
+                            StatusBadge(kind: .signed, text: "Ready")
+                        } else {
+                            StatusBadge(kind: .expired, text: "Sign in again")
+                        }
                     }
                     Text(account.appleID)
                         .font(.caption)
