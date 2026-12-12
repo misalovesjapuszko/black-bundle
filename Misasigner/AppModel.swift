@@ -93,6 +93,7 @@ final class AppModel {
     var storeLastUpdated: Date?
     var storeSelectedSourceID: String?
     var storeActionStatus: String?
+    var storeLastError: String?
     var storeDownloadProgress: Double?
 
     var autoInstallAfterSigning: UUID?
@@ -222,6 +223,12 @@ final class AppModel {
 
     private func loadAppleDefaults() {
         let defaults = UserDefaults.standard
+        if let data = defaults.data(forKey: "blackbundle.anisetteServers"),
+           let saved = try? JSONDecoder().decode([AnisetteServer].self, from: data) {
+            for server in saved where !appleAnisetteServers.contains(where: { $0.address == server.address }) {
+                appleAnisetteServers.append(server)
+            }
+        }
         if let stored = defaults.string(forKey: "blackbundle.anisetteServer"),
            appleAnisetteServers.contains(where: { $0.address == stored }) {
             appleAnisetteServerID = stored
@@ -370,14 +377,24 @@ final class AppModel {
             }
         }
 
+        storeLastError = nil
         do {
             storeActionStatus = "Downloading \(app.name)…"
             let downloaded = try await StoreService.download(app)
             temporaryURL = downloaded
 
             storeActionStatus = "Importing \(app.name)…"
-            guard let appID = await importIPA(from: downloaded) else {
-                throw StoreServiceError.downloadFailed("The IPA could not be imported.")
+            let appID: UUID
+            if let existing = apps.first(where: {
+                $0.bundleIdentifier.caseInsensitiveCompare(app.bundleIdentifier) == .orderedSame
+            }) {
+                try await replaceImportedIPA(existing: existing, with: downloaded, storeApp: app)
+                appID = existing.id
+            } else {
+                guard let imported = await importIPA(from: downloaded) else {
+                    throw StoreServiceError.downloadFailed("The IPA could not be imported.")
+                }
+                appID = imported
             }
 
             storeActionStatus = "Preparing Apple signing profile…"
@@ -412,6 +429,7 @@ final class AppModel {
             if signingSession?.appID != appID {
                 autoInstallAfterSigning = nil
                 storeActionStatus = nil
+                storeLastError = "Could not start signing. Another operation is already running."
                 presentError("Could not start signing", "Another signing or install operation is already running.")
             }
         } catch is CancellationError {
@@ -419,6 +437,7 @@ final class AppModel {
         } catch {
             autoInstallAfterSigning = nil
             storeActionStatus = nil
+            storeLastError = error.localizedDescription
             if let appleError = error as? AppleAccountError {
                 appleAuthState = .failed(appleError.localizedDescription)
                 appleAuthMessage = appleError.localizedDescription
@@ -433,6 +452,59 @@ final class AppModel {
         }
     }
 
+    private func replaceImportedIPA(
+        existing: LibraryApp,
+        with downloaded: URL,
+        storeApp: StoreApp
+    ) async throws {
+        importing = true
+        importProgress = "Updating \(storeApp.name)…"
+        defer {
+            importing = false
+            importProgress = nil
+        }
+
+        let destination = AppPaths.importURL(fileName: existing.ipaFileName)
+        let size = try await Task.detached(priority: .userInitiated) {
+            let fileManager = FileManager.default
+            try fileManager.createDirectory(at: AppPaths.imports, withIntermediateDirectories: true)
+            if fileManager.fileExists(atPath: destination.path) {
+                try fileManager.removeItem(at: destination)
+            }
+            try fileManager.copyItem(at: downloaded, to: destination)
+            let attributes = try? fileManager.attributesOfItem(atPath: destination.path)
+            return (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        }.value
+
+        guard let index = apps.firstIndex(where: { $0.id == existing.id }) else {
+            throw StoreServiceError.downloadFailed("The existing app disappeared.")
+        }
+        if let oldSigned = apps[index].signedFileName {
+            try? AppPaths.fileManager.removeItem(at: AppPaths.signedURL(fileName: oldSigned))
+        }
+        apps[index].fileName = "\(Self.safeFileName(storeApp.name)).ipa"
+        apps[index].name = storeApp.name
+        apps[index].bundleIdentifier = storeApp.bundleIdentifier
+        apps[index].version = storeApp.latest.version
+        apps[index].sizeBytes = size
+        apps[index].signedFileName = nil
+        apps[index].signedAt = nil
+        apps[index].signedBundleIdentifier = nil
+        apps[index].signedVersion = nil
+        apps[index].signedCredentialName = nil
+        apps[index].signedProfileName = nil
+        apps[index].signedCredentialID = nil
+        apps[index].signedProfileID = nil
+        apps[index].signedProfileExpiration = nil
+        apps[index].refreshOptions = nil
+        apps[index].lastError = nil
+        apps[index].metadataError = nil
+        saveState()
+
+        importProgress = "Reading app info…"
+        await refreshMetadata(appID: existing.id)
+    }
+
     // MARK: Apple Account
 
     private func appleServer() -> AnisetteServer? {
@@ -442,7 +514,29 @@ final class AppModel {
 
     func selectAnisetteServer(_ address: String) {
         appleAnisetteServerID = address
+        appleSession = nil
         UserDefaults.standard.set(address, forKey: "blackbundle.anisetteServer")
+    }
+
+    @discardableResult
+    func addAnisetteServer(_ rawAddress: String) -> String? {
+        let trimmed = rawAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              let host = url.host,
+              !host.isEmpty else {
+            return "Enter a server URL beginning with https:// or http://."
+        }
+        let server = AnisetteServer(name: host, address: trimmed)
+        if !appleAnisetteServers.contains(where: { $0.address == trimmed }) {
+            appleAnisetteServers.append(server)
+        }
+        selectAnisetteServer(trimmed)
+        if let data = try? JSONEncoder().encode(appleAnisetteServers) {
+            UserDefaults.standard.set(data, forKey: "blackbundle.anisetteServers")
+        }
+        return nil
     }
 
     func currentAppleAccountObject() -> ALTAccount? {

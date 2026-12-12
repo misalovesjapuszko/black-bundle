@@ -7,6 +7,8 @@ struct AppleAccountView: View {
     @State private var appleID = ""
     @State private var password = ""
     @State private var confirmingReset = false
+    @State private var customServer = ""
+    @State private var customServerError: String?
 
     var body: some View {
         @Bindable var model = model
@@ -173,6 +175,22 @@ struct AppleAccountView: View {
             }
         }
 
+        Section {
+            Picker("Anisette server", selection: Binding(
+                get: { model.appleAnisetteServerID },
+                set: { model.selectAnisetteServer($0) }
+            )) {
+                ForEach(model.appleAnisetteServers) { server in
+                    Text(server.name).tag(server.address)
+                }
+            }
+            customAnisetteRow
+        } header: {
+            Text("Anisette")
+        } footer: {
+            Text("Change servers if sign-in or profile creation cannot reach Apple. The server only relays device-identity headers. You can run your own anisette-v3 server and enter its URL here.")
+        }
+
         deviceSection
 
         Section {
@@ -224,10 +242,11 @@ struct AppleAccountView: View {
                     Text(server.name).tag(server.address)
                 }
             }
+            customAnisetteRow
         } header: {
             Text("Apple Account")
         } footer: {
-            Text("The anisette server only relays Apple's device-identity handshake. It never receives your password, certificate, or app data. Your password is sent to Apple and is not stored.")
+            Text("The anisette server only relays Apple's device-identity handshake. It never receives your password, certificate, or app data. Your password is sent to Apple and is not stored. You can run your own anisette-v3 server and enter its URL here.")
         }
 
         Section {
@@ -252,6 +271,33 @@ struct AppleAccountView: View {
         }
 
         deviceSection
+    }
+
+    private var customAnisetteRow: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            TextField("Custom anisette server URL", text: $customServer)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+                .font(.caption)
+            Button("Use custom server") {
+                if let error = model.addAnisetteServer(customServer) {
+                    customServerError = error
+                } else {
+                    customServer = ""
+                    customServerError = nil
+                }
+            }
+            .font(.caption.bold())
+            .disabled(customServer.trimmingCharacters(in: .whitespaces).isEmpty)
+
+            if let customServerError {
+                Text(customServerError)
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+            }
+        }
+        .padding(.vertical, 2)
     }
 
     // MARK: Device

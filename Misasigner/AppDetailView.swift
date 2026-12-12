@@ -244,8 +244,7 @@ struct AppDetailView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(model.credentials.isEmpty
-                          || model.profiles.isEmpty
+                .disabled(((model.credentials.isEmpty || model.profiles.isEmpty) && model.appleAccount == nil)
                           || model.installingAppID != nil
                           || model.autoRefreshRunning
                           || model.refreshingAppIDs.contains(app.id))

@@ -260,7 +260,7 @@ struct SettingsView: View {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "lock.shield.fill")
                             .foregroundStyle(.green)
-                        Text("All signing happens locally on this device. Certificates, profiles, and passwords never leave the device.")
+                        Text("Signing happens locally on this device. The Apple Account password is sent only to Apple during sign-in; certificates and profiles stay in the app container.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

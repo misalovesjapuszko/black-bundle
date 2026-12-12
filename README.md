@@ -157,7 +157,7 @@ state are stored in the Keychain with `kSecAttrAccessibleWhenUnlockedThisDeviceO
 
 Apple's sign-in handshake needs anisette device data. Black Bundle uses an AltStore/SideStore
 compatible anisette server. The server brokers device-identity headers only; it never receives
-your Apple password, certificates, profiles, or app contents. You can choose another server in
+your Apple password, certificates, profiles, or app contents. You can choose another server, or run your own anisette-v3 server and enter its URL in
 **Apple Account**. A secondary Apple Account is recommended.
 
 ## Store

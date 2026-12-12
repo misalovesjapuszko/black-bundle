@@ -524,6 +524,7 @@ struct StoreAppDetailView: View {
                 if let status = model.storeActionStatus, !status.contains(app.name) {
                     model.storeActionStatus = nil
                 }
+                model.storeLastError = nil
             }
         }
     }
@@ -556,18 +557,27 @@ struct StoreAppDetailView: View {
 
     @ViewBuilder
     private var statusCard: some View {
-        if model.storeActionStatus != nil || model.importing || model.signingSession?.isRunning == true || model.installingAppID != nil {
+        if model.storeActionStatus != nil || model.storeLastError != nil || model.importing || model.signingSession?.isRunning == true || model.installingAppID != nil {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
-                    if isBusy || model.storeActionStatus?.hasPrefix("Installed") != true {
+                    if model.storeLastError != nil {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.red)
+                    } else if isBusy || model.storeActionStatus?.hasPrefix("Installed") != true {
                         ProgressView()
                             .controlSize(.small)
                     } else {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                     }
-                    Text(model.storeActionStatus ?? model.importProgress ?? model.installPhase ?? "Working…")
+                    Text(model.storeActionStatus ?? model.importProgress ?? model.installPhase ?? (model.storeLastError == nil ? "Working…" : "Install failed"))
                         .font(.subheadline.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let error = model.storeLastError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let progress = model.storeDownloadProgress {

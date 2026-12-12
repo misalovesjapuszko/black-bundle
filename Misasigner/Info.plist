@@ -40,7 +40,7 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Black Bundle connects to the local device pairing service to install signed apps on this device.</string>
+	<string>Black Bundle connects to the local device pairing service to install signed apps, and to a local anisette server if you configure one for Apple Account sign-in.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

@@ -6,6 +6,7 @@ struct StoreSourcesView: View {
 
     @State private var showingAddSource = false
     @State private var sourceURL = ""
+    @State private var addError: String?
     @State private var refreshing = false
 
     var body: some View {
@@ -71,6 +72,14 @@ struct StoreSourcesView: View {
                     .disabled(refreshing || model.storeLoading)
                 }
 
+                if let addError {
+                    Section {
+                        Text(addError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+                }
+
                 if let error = model.storeError {
                     Section {
                         Text(error)
@@ -95,6 +104,13 @@ struct StoreSourcesView: View {
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
                 Button("Add") {
+                    guard let url = URL(string: sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)),
+                          let scheme = url.scheme?.lowercased(),
+                          scheme == "https" || scheme == "http" else {
+                        addError = "Enter a full source URL beginning with https://."
+                        return
+                    }
+                    addError = nil
                     Task { await model.addStoreSource(sourceURL) }
                 }
                 Button("Cancel", role: .cancel) {}
