@@ -276,7 +276,7 @@ until it finishes.
 
 | Project | License | Use |
 | --- | --- | --- |
-| [AltSign (SideStore)](https://github.com/SideStore/AltSign) | MIT heritage | Swift Apple API and provisioning implementation |
+| [AltSign (SideStore)](https://github.com/SideStore/AltSign) | MIT (upstream) | Swift Apple API and provisioning implementation |
 | [OpenSSL](https://github.com/krzyzanowskim/OpenSSL) | Apache-2.0 | PKCS#12 and CSR support for AltSign |
 | [RorkSign](https://github.com/rorkai/rork-sign) | Apache-2.0 | Swift code-signing engine |
 | [IDeviceKit](https://github.com/khcrysalis/IDeviceKit) | MIT | On-device installation transport |

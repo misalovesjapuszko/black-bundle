@@ -41,6 +41,11 @@
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Black Bundle connects to the local device pairing service to install signed apps on this device.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

@@ -128,7 +128,7 @@ struct LibraryView: View {
                 .padding(.vertical, 12)
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Black Bundle")
+            .navigationTitle("Apps")
             .searchable(text: $query, prompt: "Search your apps")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -179,7 +179,7 @@ struct LibraryView: View {
                      : "\(model.appsNeedingRefresh.count) \(model.appsNeedingRefresh.count == 1 ? "app needs" : "apps need") refresh")
                     .font(.subheadline.bold())
                 Text(model.autoRefreshStatus ?? (model.refreshableApps.isEmpty
-                     ? "Import a fresh .mobileprovision (or sign the app again) before refreshing."
+                     ? "Sign in with Apple Account in Store, import a fresh profile, or sign the app again before refreshing."
                      : "A signing profile is close to expiry. Refresh with the newest imported profile."))
                     .font(.caption)
                     .foregroundStyle(.secondary)

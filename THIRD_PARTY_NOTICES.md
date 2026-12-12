@@ -68,7 +68,7 @@ SOFTWARE.
 
 - Project: https://github.com/SideStore/AltSign
 - Upstream: https://github.com/rileytestut/AltSign
-- License: MIT heritage (the original AltSign is MIT)
+- License: MIT (upstream AltSign)
 - Use: Apple Account authentication, team/device/certificate/App ID/provisioning profile
   operations. Vendored as a local Swift package under `Vendor/AltSign`.
 

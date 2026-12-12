@@ -87,7 +87,7 @@ struct CredentialsView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("Signing")
+            .navigationTitle("Manual Signing")
             .fileImporter(
                 isPresented: $showingCertificateImporter,
                 allowedContentTypes: [UTType(filenameExtension: "p12") ?? .data]

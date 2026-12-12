@@ -114,7 +114,9 @@ enum StoreService {
     }
 
     static func download(_ app: StoreApp) async throws -> URL {
-        guard let url = URL(string: app.latest.downloadURL) else {
+        guard let url = URL(string: app.latest.downloadURL),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else {
             throw StoreServiceError.invalidURL
         }
         var request = URLRequest(url: url)
@@ -124,6 +126,9 @@ enum StoreService {
         let (temporaryURL, response) = try await URLSession.shared.download(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw StoreServiceError.downloadFailed("HTTP \(http.statusCode).")
+        }
+        if response.expectedContentLength > 2_000_000_000 {
+            throw StoreServiceError.downloadFailed("The IPA is larger than 2 GB.")
         }
         let fileName = "\(UUID().uuidString).ipa"
         let destination = AppPaths.temp.appendingPathComponent(fileName)

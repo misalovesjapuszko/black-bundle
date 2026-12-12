@@ -268,6 +268,12 @@ private extension ALTAppleAPI {
             }
             do {
                 guard error == nil else { throw error! }
+                if let httpResponse, !(200..<300).contains(httpResponse.statusCode) {
+                    throw ALTServerError.badServerResponse(
+                        reason: "Apple would not send a trusted-device code (HTTP \(statusCode)).",
+                        jsonPayload: responseStr
+                    )
+                }
 
                 func responseHandler(verificationCode: String?) {
                     verboseLog("[AltSign] requestTrustedDeviceTwoFactorCode received code from user. Has code: \(verificationCode != nil)")
@@ -366,6 +372,12 @@ private extension ALTAppleAPI {
             }
             do {
                 guard error == nil else { throw error! }
+                if let httpResponse, !(200..<300).contains(httpResponse.statusCode) {
+                    throw ALTServerError.badServerResponse(
+                        reason: "Apple would not send an SMS code (HTTP \(statusCode)).",
+                        jsonPayload: responseStr
+                    )
+                }
 
                 func responseHandler(verificationCode: String?) {
                     verboseLog("[AltSign] requestSMSTwoFactorCode received code from user. Has code: \(verificationCode != nil)")

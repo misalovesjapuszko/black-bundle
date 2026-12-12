@@ -25,6 +25,7 @@ struct SignFlowView: View {
     @State private var seededDisplayName = ""
     @State private var seededVersion = ""
     @State private var preparingAppleProfile = false
+    @State private var showingAppleAccount = false
 
     private var app: LibraryApp? {
         model.apps.first(where: { $0.id == appID })
@@ -100,7 +101,7 @@ struct SignFlowView: View {
                 )
             }
             .onAppear { seed() }
-            .sheet(isPresented: $model.showAppleAccount) {
+            .sheet(isPresented: $showingAppleAccount) {
                 AppleAccountView()
             }
             .onChange(of: app?.bundleIdentifier) { _, newValue in
@@ -145,7 +146,7 @@ struct SignFlowView: View {
                             .foregroundStyle(.secondary)
                         if model.appleAccount == nil {
                             Button("Sign in with Apple Account") {
-                                model.showAppleAccount = true
+                                showingAppleAccount = true
                             }
                             .font(.caption.bold())
                         } else {

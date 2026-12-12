@@ -65,7 +65,21 @@ struct StoreView: View {
 
     @State private var query = ""
     @State private var selectedSourceID: String?
-    @State private var selectedApp: StoreApp?
+    @State private var activeSheet: StoreSheet?
+
+    private enum StoreSheet: Identifiable {
+        case app(StoreApp)
+        case account
+        case sources
+
+        var id: String {
+            switch self {
+            case .app(let app): return "app-\(app.id)"
+            case .account: return "account"
+            case .sources: return "sources"
+            }
+        }
+    }
 
     private var filteredApps: [StoreApp] {
         model.storeApps.filter { app in
@@ -119,7 +133,7 @@ struct StoreView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        model.showAppleAccount = true
+                        activeSheet = .account
                     } label: {
                         Image(systemName: model.appleAccount == nil ? "person.crop.circle.badge.plus" : "person.crop.circle")
                     }
@@ -127,21 +141,44 @@ struct StoreView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        model.showStoreSources = true
+                        activeSheet = .sources
                     } label: {
                         Image(systemName: "list.bullet.rectangle")
                     }
                     .accessibilityLabel("Sources")
                 }
             }
-            .sheet(item: $selectedApp) { app in
-                StoreAppDetailView(app: app)
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case .app(let app):
+                    StoreAppDetailView(app: app)
+                case .account:
+                    AppleAccountView()
+                case .sources:
+                    StoreSourcesView()
+                }
             }
-            .sheet(isPresented: $model.showAppleAccount) {
-                AppleAccountView()
+            .onChange(of: model.showAppleAccount) { _, show in
+                if show {
+                    activeSheet = .account
+                    model.showAppleAccount = false
+                }
             }
-            .sheet(isPresented: $model.showStoreSources) {
-                StoreSourcesView()
+            .onChange(of: model.showStoreSources) { _, show in
+                if show {
+                    activeSheet = .sources
+                    model.showStoreSources = false
+                }
+            }
+            .onAppear {
+                if model.showAppleAccount {
+                    activeSheet = .account
+                    model.showAppleAccount = false
+                }
+                if model.showStoreSources {
+                    activeSheet = .sources
+                    model.showStoreSources = false
+                }
             }
             .task { await model.bootstrapStore() }
         }
@@ -179,7 +216,7 @@ struct StoreView: View {
                 Spacer(minLength: 0)
 
                 Button("Manage") {
-                    model.showAppleAccount = true
+                    activeSheet = .account
                 }
                 .font(.caption.bold())
             }
@@ -207,7 +244,7 @@ struct StoreView: View {
                 Spacer(minLength: 0)
 
                 Button("Sign In") {
-                    model.showAppleAccount = true
+                    activeSheet = .account
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
@@ -235,7 +272,7 @@ struct StoreView: View {
                 HStack(spacing: 14) {
                     ForEach(featuredApps) { app in
                         Button {
-                            selectedApp = app
+                            activeSheet = .app(app)
                         } label: {
                             featuredCard(app)
                         }
@@ -276,7 +313,7 @@ struct StoreView: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Manage") {
-                    model.showStoreSources = true
+                    activeSheet = .sources
                 }
                 .font(.caption.bold())
             }
@@ -352,7 +389,7 @@ struct StoreView: View {
                 ) {
                     ForEach(filteredApps) { app in
                         Button {
-                            selectedApp = app
+                            activeSheet = .app(app)
                         } label: {
                             appCard(app)
                         }
@@ -413,7 +450,7 @@ struct StoreView: View {
             Text("Add an AltStore or SideStore source to browse apps.")
         } actions: {
             Button("Add Source") {
-                model.showStoreSources = true
+                activeSheet = .sources
             }
             .buttonStyle(.borderedProminent)
             .tint(.indigo)
@@ -482,6 +519,11 @@ struct StoreAppDetailView: View {
             }
             .sheet(isPresented: $showingAccount) {
                 AppleAccountView()
+            }
+            .onAppear {
+                if let status = model.storeActionStatus, !status.contains(app.name) {
+                    model.storeActionStatus = nil
+                }
             }
         }
     }

@@ -6,7 +6,21 @@ struct SettingsView: View {
 
     @State private var usage: StorageUsage?
     @State private var confirmingSignedDeletion = false
-    @State private var showingPairingSetup = false
+    @State private var activeSheet: SettingsSheet?
+
+    private enum SettingsSheet: Identifiable {
+        case pairing
+        case account
+        case credentials
+
+        var id: String {
+            switch self {
+            case .pairing: return "pairing"
+            case .account: return "account"
+            case .credentials: return "credentials"
+            }
+        }
+    }
 
     private var pairingReady: Bool {
         PairingInstaller.hasPairingFile
@@ -19,7 +33,7 @@ struct SettingsView: View {
             Form {
                 Section {
                     Button {
-                        model.showAppleAccount = true
+                        activeSheet = .account
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: model.appleAccount == nil ? "person.crop.circle.badge.plus" : "person.crop.circle.fill")
@@ -49,7 +63,7 @@ struct SettingsView: View {
                     }
 
                     Button {
-                        model.showCredentials = true
+                        activeSheet = .credentials
                     } label: {
                         Label("Manual signing files", systemImage: "key.fill")
                     }
@@ -196,7 +210,7 @@ struct SettingsView: View {
                     .padding(.vertical, 3)
 
                     Button {
-                        showingPairingSetup = true
+                        activeSheet = .pairing
                     } label: {
                         Label(
                             pairingReady ? "Manage device install" : "Set up device install",
@@ -263,16 +277,17 @@ struct SettingsView: View {
                 await refreshUsage()
                 await model.updateRefreshNotificationAuthorization()
             }
-            .sheet(isPresented: $showingPairingSetup) {
-                PairingSetupView(
-                    isBusy: model.installingAppID != nil || model.signingSession?.isRunning == true
-                )
-            }
-            .sheet(isPresented: $model.showAppleAccount) {
-                AppleAccountView()
-            }
-            .sheet(isPresented: $model.showCredentials) {
-                CredentialsView()
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case .pairing:
+                    PairingSetupView(
+                        isBusy: model.installingAppID != nil || model.signingSession?.isRunning == true
+                    )
+                case .account:
+                    AppleAccountView()
+                case .credentials:
+                    CredentialsView()
+                }
             }
             .confirmationDialog(
                 "Delete signed IPAs?",

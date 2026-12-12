@@ -358,11 +358,16 @@ final class AppModel {
         }
 
         var temporaryURL: URL?
+        var backgroundTask = UIBackgroundTaskIdentifier.invalid
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Black Bundle store install") {}
         defer {
             if let temporaryURL {
                 try? AppPaths.fileManager.removeItem(at: temporaryURL)
             }
             storeDownloadProgress = nil
+            if backgroundTask != .invalid {
+                UIApplication.shared.endBackgroundTask(backgroundTask)
+            }
         }
 
         do {
@@ -418,6 +423,9 @@ final class AppModel {
                 appleAuthState = .failed(appleError.localizedDescription)
                 appleAuthMessage = appleError.localizedDescription
                 if case .sessionExpired = appleError {
+                    showAppleAccount = true
+                }
+                if case .certificateConflict = appleError {
                     showAppleAccount = true
                 }
             }
@@ -611,6 +619,7 @@ final class AppModel {
         appleAccount = record
         appleSigningTeam = nil
         appleCertificateSerial = nil
+        appleProfileNeedsRefresh = true
         saveState()
     }
 
@@ -704,19 +713,22 @@ final class AppModel {
         session: ALTAppleAPISession
     ) async throws -> SigningCredential {
         let certificates = try await AppleSignInBridge.fetchCertificates(team: team, session: session)
+        let usableCertificates = certificates.filter {
+            $0.expiryDate == .distantPast || $0.expiryDate > Date()
+        }
 
         if let existing = credentials.first(where: { credential in
             credential.generatedByAppleAccount
                 && credential.teamIdentifier == team.identifier
                 && !credential.isExpired
                 && credential.serialNumber.map { serial in
-                    certificates.contains(where: { $0.serialNumber == serial })
+                    usableCertificates.contains(where: { $0.serialNumber == serial })
                 } ?? false
         }) {
             return existing
         }
 
-        guard certificates.isEmpty else {
+        guard usableCertificates.isEmpty else {
             throw AppleAccountError.certificateConflict
         }
 
@@ -725,10 +737,11 @@ final class AppModel {
             team: team,
             session: session
         )
-        let p12 = try certificate.encryptedP12Data(password: "")
+        let p12Password = UUID().uuidString
+        let p12 = try certificate.encryptedP12Data(password: p12Password)
         let credential = try await storeGeneratedCredential(
             data: p12,
-            password: "",
+            password: p12Password,
             teamIdentifier: team.identifier,
             serialNumber: certificate.serialNumber
         )
@@ -744,6 +757,21 @@ final class AppModel {
         forceRefresh: Bool
     ) async throws -> (profile: ProvisioningProfileRecord, wildcard: Bool) {
         let shouldRefresh = forceRefresh || appleProfileNeedsRefresh
+
+        // A batch refresh (or a second app in the same refresh pass) can reuse a
+        // profile that was just minted. This avoids deleting and recreating the
+        // same wildcard profile for every app while still renewing it per pass.
+        if !appleProfileNeedsRefresh,
+           let recent = profiles.first(where: {
+            $0.teamIdentifier == team.identifier
+                && $0.isWildcard
+                && !$0.isExpired
+                && $0.importedAt > Date().addingTimeInterval(-3600)
+                && ($0.expirationDate ?? .distantPast) > Date().addingTimeInterval(86_400)
+        }) {
+            return (recent, true)
+        }
+
         if !shouldRefresh,
            let existing = profiles.first(where: {
                $0.teamIdentifier == team.identifier
@@ -1436,15 +1464,20 @@ final class AppModel {
         guard installingAppID == nil,
               signingSession?.isRunning != true,
               !autoRefreshRunning,
-              refreshingAppIDs.isEmpty else { return }
+              refreshingAppIDs.isEmpty else {
+            storeActionStatus = nil
+            return
+        }
         guard let app = apps.first(where: { $0.id == appID }),
               let signedURL = signedURL(for: app) else {
+            storeActionStatus = nil
             presentError("No signed IPA", "Sign this app before installing it.")
             return
         }
 
         let usePairing = PairingInstaller.hasPairingFile
         guard usePairing || directInstallEnabled else {
+            storeActionStatus = nil
             presentError(
                 "Device install not set up",
                 "Set up pairing install in Settings → Device install, or enable the advanced direct installer in Settings if this build has the mobile installation entitlement. You can also share the signed IPA."
@@ -1823,6 +1856,11 @@ final class AppModel {
             return
         }
 
+        var activeOptions = options
+        if !profile.isWildcard, !activeOptions.removeExtensions {
+            activeOptions.removeExtensions = true
+        }
+
         refreshingAppIDs.insert(app.id)
         autoRefreshStatus = "Refreshing \(app.displayName)…"
         defer { refreshingAppIDs.remove(app.id) }
@@ -1843,7 +1881,7 @@ final class AppModel {
                     password: password,
                     currentDisplayName: app.displayName,
                     currentVersion: app.version,
-                    options: options,
+                    options: activeOptions,
                     cacheURL: AppPaths.signingCache,
                     progress: { _ in }
                 )
@@ -1854,7 +1892,7 @@ final class AppModel {
                     try? AppPaths.fileManager.removeItem(at: AppPaths.signedURL(fileName: oldName))
                 }
 
-                let outputVersion = options.version.trimmingCharacters(in: .whitespacesAndNewlines)
+                let outputVersion = activeOptions.version.trimmingCharacters(in: .whitespacesAndNewlines)
                 apps[index].signedFileName = outcome.outputURL.lastPathComponent
                 apps[index].signedAt = Date()
                 apps[index].lastRefreshedAt = Date()
@@ -1865,7 +1903,7 @@ final class AppModel {
                 apps[index].signedCredentialID = activeCredential.id
                 apps[index].signedProfileID = profile.id
                 apps[index].signedProfileExpiration = profile.expirationDate
-                apps[index].refreshOptions = options
+                apps[index].refreshOptions = activeOptions
                 apps[index].lastError = nil
                 if apps[index].bundleIdentifier.isEmpty {
                     apps[index].bundleIdentifier = bundleID
