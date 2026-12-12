@@ -348,7 +348,8 @@ final class AppModel {
         guard !appleBusy, !importing, installingAppID == nil,
               signingSession?.isRunning != true,
               !autoRefreshRunning,
-              refreshingAppIDs.isEmpty else {
+              refreshingAppIDs.isEmpty,
+              storeActionStatus == nil || storeActionStatus?.hasPrefix("Installed") == true else {
             presentError("Busy", "Wait for the current import, sign, or install to finish.")
             return
         }
@@ -410,7 +411,7 @@ final class AppModel {
                 version: app.latest.version,
                 minimumOSVersion: "",
                 removeExtensions: !assets.usedWildcardProfile,
-                removeWatchApps: false,
+                removeWatchApps: !assets.usedWildcardProfile,
                 removeUISupportedDevices: false,
                 enableDocuments: false,
                 fastMode: fastMode,
@@ -1647,6 +1648,7 @@ final class AppModel {
                     } catch let directError {
                         installPhase = nil
                         storeActionStatus = nil
+                        storeLastError = directError.localizedDescription
                         alert = UserAlert(
                             title: "Install failed",
                             message: "Pairing install failed: \(pairingError.localizedDescription)\n\nDirect install failed: \(directError.localizedDescription)\n\nSet up Device install, start the built-in tunnel, or share the signed IPA and use a companion tool."
@@ -1657,6 +1659,7 @@ final class AppModel {
 
                 installPhase = nil
                 storeActionStatus = nil
+                storeLastError = error.localizedDescription
                 alert = UserAlert(
                     title: "Install failed",
                     message: "\(error.localizedDescription)\n\nIf this is a normal iOS device, set up Device install in Settings or in the app details. You can also share the signed IPA and install it with a companion tool."
@@ -1951,8 +1954,9 @@ final class AppModel {
         }
 
         var activeOptions = options
-        if !profile.isWildcard, !activeOptions.removeExtensions {
+        if !profile.isWildcard {
             activeOptions.removeExtensions = true
+            activeOptions.removeWatchApps = true
         }
 
         refreshingAppIDs.insert(app.id)

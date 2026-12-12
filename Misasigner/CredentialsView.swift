@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct CredentialsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
 
     @State private var showingCertificateImporter = false
     @State private var showingProfileImporter = false
@@ -88,6 +89,11 @@ struct CredentialsView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Manual Signing")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
             .fileImporter(
                 isPresented: $showingCertificateImporter,
                 allowedContentTypes: [UTType(filenameExtension: "p12") ?? .data]
@@ -116,6 +122,16 @@ struct CredentialsView: View {
             }
             .sheet(item: $stagedCertificate, onDismiss: removeStagedCertificate) { staged in
                 CertificatePasswordSheet(stagedURL: staged.url)
+            }
+            .alert(item: Binding(
+                get: { model.alert },
+                set: { model.alert = $0 }
+            )) { alert in
+                Alert(
+                    title: Text(alert.title),
+                    message: Text(alert.message),
+                    dismissButton: .default(Text("OK"))
+                )
             }
         }
     }

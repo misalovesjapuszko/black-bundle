@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 // MARK: - Store models
 
@@ -121,6 +124,7 @@ enum StoreService {
         }
         var request = URLRequest(url: url)
         request.timeoutInterval = 120
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("BlackBundle/1.0", forHTTPHeaderField: "User-Agent")
 
         let (temporaryURL, response) = try await URLSession.shared.download(for: request)

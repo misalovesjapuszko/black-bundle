@@ -82,10 +82,12 @@ struct StoreView: View {
     }
 
     private var filteredApps: [StoreApp] {
-        model.storeApps.filter { app in
+        let selectedSource = model.storeSources.first(where: { $0.url == selectedSourceID })
+        return model.storeApps.filter { app in
             let sourceMatches = selectedSourceID == nil
-                || app.sourceIdentifier == selectedSourceID
-                || model.storeSources.first(where: { $0.identifier == selectedSourceID })?.name == app.sourceName
+                || selectedSource.map {
+                    app.sourceIdentifier == $0.identifier || app.sourceName == $0.name
+                } ?? false
             guard sourceMatches else { return false }
             guard !query.isEmpty else { return true }
             return app.name.localizedCaseInsensitiveContains(query)
@@ -322,7 +324,7 @@ struct StoreView: View {
                 HStack(spacing: 8) {
                     sourceChip("All", id: nil, count: model.storeApps.count)
                     ForEach(model.storeSources) { source in
-                        sourceChip(source.displayName, id: source.identifier, count: model.appCount(for: source))
+                        sourceChip(source.displayName, id: source.url, count: model.appCount(for: source))
                     }
                 }
             }

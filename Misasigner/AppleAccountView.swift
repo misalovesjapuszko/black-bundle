@@ -184,6 +184,7 @@ struct AppleAccountView: View {
                     Text(server.name).tag(server.address)
                 }
             }
+            .disabled(model.appleBusy)
             customAnisetteRow
         } header: {
             Text("Anisette")
@@ -242,6 +243,7 @@ struct AppleAccountView: View {
                     Text(server.name).tag(server.address)
                 }
             }
+            .disabled(model.appleBusy)
             customAnisetteRow
         } header: {
             Text("Apple Account")
@@ -289,7 +291,7 @@ struct AppleAccountView: View {
                 }
             }
             .font(.caption.bold())
-            .disabled(customServer.trimmingCharacters(in: .whitespaces).isEmpty)
+            .disabled(model.appleBusy || customServer.trimmingCharacters(in: .whitespaces).isEmpty)
 
             if let customServerError {
                 Text(customServerError)

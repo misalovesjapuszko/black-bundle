@@ -16,14 +16,13 @@
   <img src="https://img.shields.io/badge/iOS-17%2B-black" alt="iOS 17+">
   <img src="https://img.shields.io/badge/Swift-5.0-F05138" alt="Swift 5">
   <img src="https://img.shields.io/badge/signing-zsign--compatible-5B3BD6" alt="zsign compatible">
-  <img src="https://img.shields.io/badge/repository-private-lightgrey" alt="Private repository">
 </p>
 
 ---
 
 ## What is Black Bundle?
 
-Black Bundle is a private iOS sideloader. It signs `.ipa` files on the device with the Swift,
+Black Bundle is an independent iOS sideloader. It signs `.ipa` files on the device with the Swift,
 zsign-compatible [RorkSign](https://github.com/rorkai/rork-sign) engine, or lets you browse a
 store and install apps in one flow.
 
@@ -284,7 +283,7 @@ until it finishes.
 | [StosVPN](https://github.com/SideStore/StosVPN) | MIT | `PacketTunnelProvider` basis |
 | [zsign](https://github.com/zhlynn/zsign) | MIT | Behavioral reference only; not compiled |
 
-Black Bundle is an independent private project and is not affiliated with Apple.
+Black Bundle is an independent project and is not affiliated with Apple.
 
 ---
 
