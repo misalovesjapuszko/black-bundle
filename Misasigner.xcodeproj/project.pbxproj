@@ -26,6 +26,8 @@
 		B00000000000000000000016 /* RefreshService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000017 /* RefreshService.swift */; };
 		B00000000000000000000014 /* PacketTunnelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000014 /* PacketTunnelProvider.swift */; };
 		B00000000000000000000015 /* TunnelProvider.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = F00000000000000000000012 /* TunnelProvider.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B00000000000000000000017 /* AltSign-Static in Frameworks */ = {isa = PBXBuildFile; productRef = 900000000000000000000006 /* AltSign-Static */; };
+		B00000000000000000000018 /* AppleAccountService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000018 /* AppleAccountService.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -52,6 +54,7 @@
 		F00000000000000000000014 /* PacketTunnelProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketTunnelProvider.swift; sourceTree = "<group>"; };
 		F00000000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F00000000000000000000016 /* TunnelProvider.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TunnelProvider.entitlements; sourceTree = "<group>"; };
+		F00000000000000000000018 /* AppleAccountService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleAccountService.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -61,6 +64,7 @@
 			files = (
 				B00000000000000000000010 /* RorkSign in Frameworks */,
 				B00000000000000000000011 /* IDeviceSwift in Frameworks */,
+				B00000000000000000000017 /* AltSign-Static in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -100,6 +104,7 @@
 				F0000000000000000000000E /* PairingInstaller.swift */,
 				F00000000000000000000011 /* LoopbackTunnel.swift */,
 				F00000000000000000000017 /* RefreshService.swift */,
+				F00000000000000000000018 /* AppleAccountService.swift */,
 				F0000000000000000000000F /* Assets.xcassets */,
 				F00000000000000000000013 /* BlackBundle.entitlements */,
 				F00000000000000000000010 /* BlackBundle-TrollStore.entitlements */,
@@ -148,6 +153,7 @@
 			packageProductDependencies = (
 				900000000000000000000002 /* RorkSign */,
 				900000000000000000000004 /* IDeviceSwift */,
+				900000000000000000000006 /* AltSign-Static */,
 			);
 			productName = BlackBundle;
 			productReference = F0000000000000000000000D /* BlackBundle.app */;
@@ -212,6 +218,7 @@
 			packageReferences = (
 				900000000000000000000001 /* XCRemoteSwiftPackageReference "rork-sign" */,
 				900000000000000000000003 /* XCRemoteSwiftPackageReference "IDeviceKit" */,
+				900000000000000000000005 /* XCLocalSwiftPackageReference "AltSign" */,
 			);
 			productRefGroup = E00000000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -260,6 +267,7 @@
 				B0000000000000000000000C /* PairingInstaller.swift in Sources */,
 				B00000000000000000000013 /* LoopbackTunnel.swift in Sources */,
 				B00000000000000000000016 /* RefreshService.swift in Sources */,
+				B00000000000000000000018 /* AppleAccountService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -532,6 +540,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		900000000000000000000005 /* XCLocalSwiftPackageReference "AltSign" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Vendor/AltSign;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		900000000000000000000001 /* XCRemoteSwiftPackageReference "rork-sign" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -561,6 +576,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 900000000000000000000003 /* XCRemoteSwiftPackageReference "IDeviceKit" */;
 			productName = IDeviceSwift;
+		};
+		900000000000000000000006 /* AltSign-Static */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 900000000000000000000005 /* XCLocalSwiftPackageReference "AltSign" */;
+			productName = "AltSign-Static";
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
