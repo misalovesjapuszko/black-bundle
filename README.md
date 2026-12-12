@@ -85,8 +85,12 @@ flowchart LR
 - Your own `.p12` signing certificate and matching `.mobileprovision`.
 - A one-time pairing file generated on a computer for on-device installation.
 
-Signing and export work without the Network Extension entitlement. The embedded installer does
-not; a free personal team cannot provision `packet-tunnel-provider`.
+The committed target includes the Network Extension entitlement, so building and installing it
+as-is requires a paid team; a free personal team cannot provision `packet-tunnel-provider`.
+Signing and export do not use the tunnel at runtime. If you only need the signer, remove the
+`TunnelProvider` target from **Embed App Extensions** and the
+`com.apple.developer.networking.*` keys from `Misasigner/BlackBundle.entitlements` before
+building.
 
 ## Build
 
