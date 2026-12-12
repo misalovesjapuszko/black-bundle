@@ -86,6 +86,8 @@ struct StoreView: View {
     }
 
     var body: some View {
+        @Bindable var model = model
+
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {

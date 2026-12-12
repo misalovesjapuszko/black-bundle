@@ -654,6 +654,7 @@ enum RemoteAnisetteClient {
 
 extension ALTAccount: @unchecked Sendable {}
 extension ALTAppleAPISession: @unchecked Sendable {}
+extension ALTAnisetteData: @unchecked Sendable {}
 extension ALTTeam: @unchecked Sendable {}
 extension ALTDevice: @unchecked Sendable {}
 extension ALTX509Certificate: @unchecked Sendable {}
