@@ -63,7 +63,9 @@ struct LibraryView: View {
                     }
 
                     if model.credentials.isEmpty || model.profiles.isEmpty {
-                        setupBanner
+                        if model.appleAccount == nil {
+                            setupBanner
+                        }
                     }
 
                     if !model.appsNeedingRefresh.isEmpty || model.autoRefreshRunning {
@@ -216,11 +218,12 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Finish signing setup")
                     .font(.subheadline.bold())
-                Text("Import a .p12 certificate and a .mobileprovision profile to sign IPAs.")
+                Text("Sign in with your Apple Account in Store to create the certificate and profile on this device.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Button("Open Signing") {
-                    model.tab = .credentials
+                Button("Open Store") {
+                    model.tab = .store
+                    model.showAppleAccount = true
                 }
                 .font(.caption.bold())
                 .padding(.top, 2)

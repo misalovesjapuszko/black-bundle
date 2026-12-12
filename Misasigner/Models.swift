@@ -98,6 +98,9 @@ struct SigningCredential: Identifiable, Codable, Hashable, Sendable {
     var keyAlgorithm: String
     var expirationDate: Date
     var importedAt: Date
+    var serialNumber: String? = nil
+    var teamIdentifier: String? = nil
+    var generatedByAppleAccount: Bool = false
 
     var displayName: String {
         subjectCommonName.isEmpty ? fileName : subjectCommonName
@@ -258,29 +261,109 @@ struct UserAlert: Identifiable {
     var message: String
 }
 
+// MARK: - Apple Account
+
+struct AppleTeamRecord: Identifiable, Codable, Hashable, Sendable {
+    var identifier: String
+    var name: String
+    var type: String
+
+    var id: String { identifier }
+
+    var typeLabel: String {
+        switch type.lowercased() {
+        case "free": return "Free"
+        case "individual": return "Individual"
+        case "organization": return "Organization"
+        default: return type.isEmpty ? "Team" : type
+        }
+    }
+}
+
+struct AppleAccountRecord: Codable, Hashable, Sendable {
+    var appleID: String
+    var identifier: String
+    var firstName: String
+    var lastName: String
+    var teamIdentifier: String
+    var teamName: String
+    var teamType: String
+    var signedInAt: Date
+
+    var displayName: String {
+        let name = "\(firstName) \(lastName)".trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? appleID : name
+    }
+}
+
+struct AppleSessionToken: Codable, Hashable, Sendable {
+    var dsid: String
+    var authToken: String
+    var appleID: String
+    var teamIdentifier: String?
+}
+
+enum AppleAuthState: Equatable, Sendable {
+    case signedOut
+    case signingIn
+    case awaitingTwoFactor
+    case ready
+    case failed(String)
+}
+
+// MARK: - Store
+
+struct StoreSourceRecord: Identifiable, Codable, Hashable, Sendable {
+    var url: String
+    var name: String
+    var identifier: String?
+    var iconURL: String?
+    var addedAt: Date
+    var lastFetchedAt: Date?
+    var appCount: Int?
+
+    var id: String { url }
+
+    var displayName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? url : name
+    }
+}
+
 struct PersistedState: Codable {
     var version: Int = 1
     var apps: [LibraryApp] = []
     var credentials: [SigningCredential] = []
     var profiles: [ProvisioningProfileRecord] = []
+    var appleAccount: AppleAccountRecord?
+    var appleTeams: [AppleTeamRecord] = []
+    var storeSources: [StoreSourceRecord] = []
 
     private enum CodingKeys: String, CodingKey {
         case version
         case apps
         case credentials
         case profiles
+        case appleAccount
+        case appleTeams
+        case storeSources
     }
 
     init(
         version: Int = 1,
         apps: [LibraryApp] = [],
         credentials: [SigningCredential] = [],
-        profiles: [ProvisioningProfileRecord] = []
+        profiles: [ProvisioningProfileRecord] = [],
+        appleAccount: AppleAccountRecord? = nil,
+        appleTeams: [AppleTeamRecord] = [],
+        storeSources: [StoreSourceRecord] = []
     ) {
         self.version = version
         self.apps = apps
         self.credentials = credentials
         self.profiles = profiles
+        self.appleAccount = appleAccount
+        self.appleTeams = appleTeams
+        self.storeSources = storeSources
     }
 
     init(from decoder: Decoder) throws {
@@ -289,6 +372,9 @@ struct PersistedState: Codable {
         apps = (try? container.decodeIfPresent([LibraryApp].self, forKey: .apps)) ?? []
         credentials = (try? container.decodeIfPresent([SigningCredential].self, forKey: .credentials)) ?? []
         profiles = (try? container.decodeIfPresent([ProvisioningProfileRecord].self, forKey: .profiles)) ?? []
+        appleAccount = try? container.decodeIfPresent(AppleAccountRecord.self, forKey: .appleAccount)
+        appleTeams = (try? container.decodeIfPresent([AppleTeamRecord].self, forKey: .appleTeams)) ?? []
+        storeSources = (try? container.decodeIfPresent([StoreSourceRecord].self, forKey: .storeSources)) ?? []
     }
 }
 

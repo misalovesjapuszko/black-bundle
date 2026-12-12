@@ -256,7 +256,7 @@ struct AppDetailView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 } else if model.credentials.isEmpty || model.profiles.isEmpty {
-                    Text("Import a signing certificate and provisioning profile in the Signing tab.")
+                    Text("Sign in with your Apple Account in Store, or import a signing certificate and profile from Settings → Manual signing files.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

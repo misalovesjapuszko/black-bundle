@@ -28,6 +28,10 @@
 		B00000000000000000000015 /* TunnelProvider.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = F00000000000000000000012 /* TunnelProvider.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B00000000000000000000017 /* AltSign-Static in Frameworks */ = {isa = PBXBuildFile; productRef = 900000000000000000000006 /* AltSign-Static */; };
 		B00000000000000000000018 /* AppleAccountService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000018 /* AppleAccountService.swift */; };
+		B00000000000000000000019 /* StoreService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000019 /* StoreService.swift */; };
+		B0000000000000000000001A /* StoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000001A /* StoreView.swift */; };
+		B0000000000000000000001B /* StoreSourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000001B /* StoreSourcesView.swift */; };
+		B0000000000000000000001C /* AppleAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000001C /* AppleAccountView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -55,6 +59,10 @@
 		F00000000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F00000000000000000000016 /* TunnelProvider.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TunnelProvider.entitlements; sourceTree = "<group>"; };
 		F00000000000000000000018 /* AppleAccountService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleAccountService.swift; sourceTree = "<group>"; };
+		F00000000000000000000019 /* StoreService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreService.swift; sourceTree = "<group>"; };
+		F0000000000000000000001A /* StoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreView.swift; sourceTree = "<group>"; };
+		F0000000000000000000001B /* StoreSourcesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreSourcesView.swift; sourceTree = "<group>"; };
+		F0000000000000000000001C /* AppleAccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleAccountView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -105,6 +113,10 @@
 				F00000000000000000000011 /* LoopbackTunnel.swift */,
 				F00000000000000000000017 /* RefreshService.swift */,
 				F00000000000000000000018 /* AppleAccountService.swift */,
+				F00000000000000000000019 /* StoreService.swift */,
+				F0000000000000000000001A /* StoreView.swift */,
+				F0000000000000000000001B /* StoreSourcesView.swift */,
+				F0000000000000000000001C /* AppleAccountView.swift */,
 				F0000000000000000000000F /* Assets.xcassets */,
 				F00000000000000000000013 /* BlackBundle.entitlements */,
 				F00000000000000000000010 /* BlackBundle-TrollStore.entitlements */,
@@ -268,6 +280,10 @@
 				B00000000000000000000013 /* LoopbackTunnel.swift in Sources */,
 				B00000000000000000000016 /* RefreshService.swift in Sources */,
 				B00000000000000000000018 /* AppleAccountService.swift in Sources */,
+				B00000000000000000000019 /* StoreService.swift in Sources */,
+				B0000000000000000000001A /* StoreView.swift in Sources */,
+				B0000000000000000000001B /* StoreSourcesView.swift in Sources */,
+				B0000000000000000000001C /* AppleAccountView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

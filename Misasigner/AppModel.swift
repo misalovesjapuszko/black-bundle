@@ -2,6 +2,8 @@ import Foundation
 import Observation
 import UIKit
 import RorkSign
+import AltSign
+import Security
 
 struct StorageUsage: Sendable, Equatable {
     var importedBytes: Int64 = 0
@@ -14,12 +16,12 @@ struct StorageUsage: Sendable, Equatable {
 @Observable
 final class AppModel {
     enum Tab: Hashable {
+        case store
         case library
-        case credentials
         case settings
     }
 
-    var tab: Tab = .library
+    var tab: Tab = .store
 
     var apps: [LibraryApp] = []
     var credentials: [SigningCredential] = []
@@ -66,6 +68,40 @@ final class AppModel {
     var installDeviceProgress: Double = 0
     var installUsesPairing = false
 
+    // Apple Account
+    var appleAccount: AppleAccountRecord?
+    var appleTeams: [AppleTeamRecord] = []
+    var appleAuthState: AppleAuthState = .signedOut
+    var appleAuthMessage: String?
+    var appleTwoFactorPrompt = false
+    var appleTwoFactorCode = ""
+    var appleNeedsTeamSelection = false
+    var appleAnisetteServers: [AnisetteServer] = AnisetteServer.bundled
+    var appleAnisetteServerID: String = AnisetteServer.bundled[0].address
+    var appleBusy = false
+    var appleCertificateSerial: String?
+    var showAppleAccount = false
+    var showCredentials = false
+    var showStoreSources = false
+
+    // Store
+    var storeSources: [StoreSourceRecord] = []
+    var storeApps: [StoreApp] = []
+    var storeLoading = false
+    var storeError: String?
+    var storeLastUpdated: Date?
+    var storeSelectedSourceID: String?
+    var storeActionStatus: String?
+    var storeDownloadProgress: Double?
+
+    var autoInstallAfterSigning: UUID?
+
+    private var appleSession: ALTAppleAPISession?
+    private var appleSessionToken: AppleSessionToken?
+    private var appleTwoFactorReply: ((String?) -> Void)?
+    private var appleTwoFactorRequestedAt: Date?
+    private var appleSigningTeam: ALTTeam?
+
     private var didLoad = false
 
     init() {
@@ -99,7 +135,9 @@ final class AppModel {
         AppPaths.clearSigningStagingFiles()
         loadState()
         validateStoredFiles()
+        loadAppleDefaults()
         await prepareRefreshFeatures()
+        await bootstrapStore()
     }
 
     private func loadState() {
@@ -109,6 +147,10 @@ final class AppModel {
             apps = state.apps
             credentials = state.credentials
             profiles = state.profiles
+            appleAccount = state.appleAccount
+            appleTeams = state.appleTeams
+            storeSources = state.storeSources
+            appleAuthState = state.appleAccount == nil ? .signedOut : .ready
         } catch {
             let backup = AppPaths.stateFile.appendingPathExtension("bak")
             try? AppPaths.fileManager.removeItem(at: backup)
@@ -162,7 +204,10 @@ final class AppModel {
             version: 1,
             apps: apps,
             credentials: credentials,
-            profiles: profiles
+            profiles: profiles,
+            appleAccount: appleAccount,
+            appleTeams: appleTeams,
+            storeSources: storeSources
         )
         do {
             let data = try JSONEncoder().encode(state)
@@ -172,13 +217,686 @@ final class AppModel {
         }
     }
 
+    // MARK: - Store
+
+    private func loadAppleDefaults() {
+        let defaults = UserDefaults.standard
+        if let stored = defaults.string(forKey: "blackbundle.anisetteServer"),
+           appleAnisetteServers.contains(where: { $0.address == stored }) {
+            appleAnisetteServerID = stored
+        } else if let first = appleAnisetteServers.first {
+            appleAnisetteServerID = first.address
+        }
+
+        if storeSources.isEmpty {
+            storeSources = StoreService.recommendedSources()
+            saveState()
+        }
+        if appleAccount != nil {
+            appleSessionToken = AppleSessionVault.load()
+        }
+    }
+
+    func bootstrapStore() async {
+        guard storeSources.isEmpty || storeApps.isEmpty else { return }
+        await refreshStore()
+    }
+
+    func refreshStore() async {
+        guard !storeLoading else { return }
+        storeLoading = true
+        storeError = nil
+        defer { storeLoading = false }
+
+        var fetchedApps: [StoreApp] = []
+        var failures: [String] = []
+
+        for source in storeSources {
+            do {
+                let document = try await StoreService.fetch(source: source)
+                fetchedApps.append(contentsOf: document.apps)
+                if let index = storeSources.firstIndex(where: { $0.url == source.url }) {
+                    storeSources[index].name = document.name
+                    storeSources[index].identifier = document.identifier
+                    storeSources[index].iconURL = document.iconURL
+                    storeSources[index].lastFetchedAt = Date()
+                    storeSources[index].appCount = document.apps.count
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                failures.append("\(source.displayName): \(error.localizedDescription)")
+            }
+        }
+
+        if !fetchedApps.isEmpty {
+            storeApps = fetchedApps.sorted {
+                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
+            storeLastUpdated = Date()
+            saveState()
+        }
+
+        if !failures.isEmpty {
+            storeError = failures.joined(separator: "\n")
+        }
+    }
+
+    func addStoreSource(_ rawURL: String) async {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else {
+            presentError("Invalid source", "Enter a full source URL beginning with https://.")
+            return
+        }
+        guard !storeSources.contains(where: { $0.url == trimmed }) else {
+            presentError("Source already added", "That source is already in your list.")
+            return
+        }
+
+        let record = StoreSourceRecord(
+            url: trimmed,
+            name: url.host ?? "Source",
+            identifier: nil,
+            iconURL: nil,
+            addedAt: Date(),
+            lastFetchedAt: nil,
+            appCount: nil
+        )
+        storeSources.append(record)
+        saveState()
+        await refreshStore()
+    }
+
+    func removeStoreSource(_ source: StoreSourceRecord) {
+        storeSources.removeAll { $0.url == source.url }
+        storeApps.removeAll { $0.sourceIdentifier == source.identifier || $0.sourceName == source.name }
+        saveState()
+    }
+
+    func restoreRecommendedStoreSources() async {
+        for source in StoreService.recommendedSources() where !storeSources.contains(where: { $0.url == source.url }) {
+            storeSources.append(source)
+        }
+        saveState()
+        await refreshStore()
+    }
+
+    func appCount(for source: StoreSourceRecord) -> Int {
+        storeApps.filter { $0.sourceIdentifier == source.identifier || $0.sourceName == source.name }.count
+    }
+
+    func installStoreApp(_ app: StoreApp) async {
+        guard !appleBusy, !importing, installingAppID == nil,
+              signingSession?.isRunning != true,
+              !autoRefreshRunning,
+              refreshingAppIDs.isEmpty else {
+            presentError("Busy", "Wait for the current import, sign, or install to finish.")
+            return
+        }
+        guard appleAccount != nil else {
+            showAppleAccount = true
+            return
+        }
+        guard PairingInstaller.hasPairingFile else {
+            presentError(
+                "Device install not set up",
+                "Black Bundle needs a pairing file to install apps. Open Settings → Device install, import a pairing file once, then try again."
+            )
+            return
+        }
+
+        var temporaryURL: URL?
+        defer {
+            if let temporaryURL {
+                try? AppPaths.fileManager.removeItem(at: temporaryURL)
+            }
+            storeDownloadProgress = nil
+        }
+
+        do {
+            storeActionStatus = "Downloading \(app.name)…"
+            let downloaded = try await StoreService.download(app)
+            temporaryURL = downloaded
+
+            storeActionStatus = "Importing \(app.name)…"
+            guard let appID = await importIPA(from: downloaded) else {
+                throw StoreServiceError.downloadFailed("The IPA could not be imported.")
+            }
+
+            storeActionStatus = "Preparing Apple signing profile…"
+            let assets = try await ensureAppleSigningAssets(bundleIdentifier: app.bundleIdentifier)
+
+            guard apps.contains(where: { $0.id == appID }) else {
+                throw StoreServiceError.downloadFailed("The imported app disappeared.")
+            }
+
+            let options = SignOptions(
+                bundleIdentifier: app.bundleIdentifier,
+                displayName: app.name,
+                version: app.latest.version,
+                minimumOSVersion: "",
+                removeExtensions: !assets.usedWildcardProfile,
+                removeWatchApps: false,
+                removeUISupportedDevices: false,
+                enableDocuments: false,
+                fastMode: fastMode,
+                forceRebuild: false
+            )
+
+            autoInstallAfterSigning = appID
+            storeActionStatus = "Signing \(app.name)…"
+            startSigning(
+                appID: appID,
+                credentialID: assets.credential.id,
+                profileID: assets.profile.id,
+                options: options
+            )
+
+            if signingSession?.appID != appID {
+                autoInstallAfterSigning = nil
+                storeActionStatus = nil
+                presentError("Could not start signing", "Another signing or install operation is already running.")
+            }
+        } catch is CancellationError {
+            storeActionStatus = nil
+        } catch {
+            autoInstallAfterSigning = nil
+            storeActionStatus = nil
+            presentError("Install failed", error.localizedDescription)
+        }
+    }
+
+    // MARK: Apple Account
+
+    private func appleServer() -> AnisetteServer? {
+        appleAnisetteServers.first(where: { $0.address == appleAnisetteServerID })
+            ?? appleAnisetteServers.first
+    }
+
+    func selectAnisetteServer(_ address: String) {
+        appleAnisetteServerID = address
+        UserDefaults.standard.set(address, forKey: "blackbundle.anisetteServer")
+    }
+
+    func currentAppleAccountObject() -> ALTAccount? {
+        guard let record = appleAccount else { return nil }
+        let account = ALTAccount()
+        account.appleID = record.appleID
+        account.identifier = record.identifier
+        account.firstName = record.firstName
+        account.lastName = record.lastName
+        return account
+    }
+
+    func ensureAppleSession() async throws -> ALTAppleAPISession {
+        if let appleSession {
+            return appleSession
+        }
+        guard let record = appleAccount else {
+            throw AppleAccountError.notSignedIn
+        }
+        guard let token = appleSessionToken ?? AppleSessionVault.load(),
+              token.appleID.caseInsensitiveCompare(record.appleID) == .orderedSame else {
+            throw AppleAccountError.sessionExpired
+        }
+        guard let server = appleServer() else {
+            throw AppleAccountError.noAnisetteServer
+        }
+
+        let anisette = try await RemoteAnisetteClient.fetch(from: server)
+        ALTAppleAPI.sharedAPI.authenticationUserAgent = anisette.userAgent
+        let session = ALTAppleAPISession(
+            dsid: token.dsid,
+            authToken: token.authToken,
+            anisetteData: anisette.data,
+            xcodeVersion: "26.0"
+        )
+        appleSession = session
+        appleSessionToken = token
+        return session
+    }
+
+    func signInToApple(appleID: String, password: String) async {
+        guard !appleBusy else { return }
+        let email = appleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !email.isEmpty, !password.isEmpty else {
+            presentError("Apple Account", "Enter your Apple ID and password.")
+            return
+        }
+        guard let server = appleServer() else {
+            presentError("Anisette server", "Add an anisette server first.")
+            return
+        }
+
+        appleBusy = true
+        appleAuthState = .signingIn
+        appleAuthMessage = "Getting Apple sign-in data from \(server.name)…"
+        defer { appleBusy = false }
+
+        do {
+            let anisette = try await RemoteAnisetteClient.fetch(from: server)
+            ALTAppleAPI.sharedAPI.authenticationUserAgent = anisette.userAgent
+            appleAuthMessage = "Signing in to Apple…"
+
+            let (account, session) = try await AppleSignInBridge.authenticate(
+                appleID: email,
+                password: password,
+                anisetteData: anisette.data,
+                xcodeVersion: "26.0",
+                verificationHandler: { [weak self] reply in
+                    Task { @MainActor [weak self] in
+                        self?.requestTwoFactorCode(reply)
+                    }
+                }
+            )
+
+            appleAuthMessage = "Loading development teams…"
+            let teams = try await AppleSignInBridge.fetchTeams(account: account, session: session)
+            guard !teams.isEmpty else {
+                throw AppleAccountError.noTeam
+            }
+
+            let teamRecords = teams.map {
+                AppleTeamRecord(
+                    identifier: $0.identifier,
+                    name: $0.name,
+                    type: Self.teamTypeLabel($0.type)
+                )
+            }
+            let preferred = teams.first(where: { $0.type == .free })
+                ?? teams.first(where: { $0.type == .individual })
+                ?? teams[0]
+            let record = AppleAccountRecord(
+                appleID: account.appleID,
+                identifier: account.identifier,
+                firstName: account.firstName,
+                lastName: account.lastName,
+                teamIdentifier: preferred.identifier,
+                teamName: preferred.name,
+                teamType: Self.teamTypeLabel(preferred.type),
+                signedInAt: Date()
+            )
+            let token = AppleSessionToken(
+                dsid: session.dsid,
+                authToken: session.authToken,
+                appleID: account.appleID,
+                teamIdentifier: preferred.identifier
+            )
+
+            appleAccount = record
+            appleTeams = teamRecords
+            appleSession = session
+            appleSessionToken = token
+            appleCertificateSerial = nil
+            appleAuthState = .ready
+            appleAuthMessage = "Signed in as \(record.displayName)."
+            appleNeedsTeamSelection = teamRecords.count > 1
+            AppleSessionVault.save(token)
+            saveState()
+        } catch is CancellationError {
+            appleAuthState = .signedOut
+            appleAuthMessage = nil
+        } catch {
+            appleAuthState = .failed(error.localizedDescription)
+            appleAuthMessage = error.localizedDescription
+        }
+    }
+
+    func submitTwoFactorCode() {
+        let code = appleTwoFactorCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty else { return }
+        appleTwoFactorPrompt = false
+        appleTwoFactorCode = ""
+        appleAuthState = .signingIn
+        appleAuthMessage = "Verifying the two-factor code…"
+        let reply = appleTwoFactorReply
+        appleTwoFactorReply = nil
+        reply?(code)
+    }
+
+    func cancelTwoFactor() {
+        appleTwoFactorPrompt = false
+        appleTwoFactorCode = ""
+        appleAuthState = .failed(AppleAccountError.twoFactorCancelled.localizedDescription)
+        appleAuthMessage = AppleAccountError.twoFactorCancelled.localizedDescription
+        let reply = appleTwoFactorReply
+        appleTwoFactorReply = nil
+        reply?(nil)
+    }
+
+    private func requestTwoFactorCode(_ reply: @escaping (String?) -> Void) {
+        appleTwoFactorReply = reply
+        appleTwoFactorCode = ""
+        appleTwoFactorPrompt = true
+        appleTwoFactorRequestedAt = Date()
+        appleAuthState = .awaitingTwoFactor
+        appleAuthMessage = "Enter the six-digit code Apple sent to your trusted device."
+
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(300))
+            guard let self, self.appleTwoFactorPrompt, self.appleTwoFactorReply != nil else { return }
+            self.cancelTwoFactor()
+        }
+    }
+
+    func selectAppleTeam(_ identifier: String) {
+        guard let team = appleTeams.first(where: { $0.identifier == identifier }),
+              var record = appleAccount else { return }
+        record.teamIdentifier = team.identifier
+        record.teamName = team.name
+        record.teamType = team.type
+        appleAccount = record
+        appleSigningTeam = nil
+        appleCertificateSerial = nil
+        saveState()
+    }
+
+    func signOutApple() {
+        appleAccount = nil
+        appleTeams = []
+        appleSession = nil
+        appleSessionToken = nil
+        appleSigningTeam = nil
+        appleCertificateSerial = nil
+        appleAuthState = .signedOut
+        appleAuthMessage = nil
+        appleNeedsTeamSelection = false
+        AppleSessionVault.delete()
+        saveState()
+    }
+
+    private static func teamTypeLabel(_ type: ALTTeamType) -> String {
+        switch type {
+        case .free: return "Free"
+        case .individual: return "Individual"
+        case .organization: return "Organization"
+        default: return "Team"
+        }
+    }
+
+    private func currentAppleTeam(session: ALTAppleAPISession) async throws -> ALTTeam {
+        if let appleSigningTeam {
+            return appleSigningTeam
+        }
+        guard let accountObject = currentAppleAccountObject(),
+              let record = appleAccount else {
+            throw AppleAccountError.notSignedIn
+        }
+        let teams = try await AppleSignInBridge.fetchTeams(account: accountObject, session: session)
+        guard let team = teams.first(where: { $0.identifier == record.teamIdentifier })
+                ?? teams.first(where: { $0.type == .free })
+                ?? teams.first(where: { $0.type == .individual })
+                ?? teams.first else {
+            throw AppleAccountError.noTeam
+        }
+        appleSigningTeam = team
+        return team
+    }
+
+    func ensureAppleSigningAssets(
+        bundleIdentifier: String,
+        forceProfileRefresh: Bool = false
+    ) async throws -> (credential: SigningCredential, profile: ProvisioningProfileRecord, usedWildcardProfile: Bool) {
+        guard appleAccount != nil else {
+            throw AppleAccountError.notSignedIn
+        }
+        let session = try await ensureAppleSession()
+        let team = try await currentAppleTeam(session: session)
+
+        let credential = try await ensureAppleCertificate(team: team, session: session)
+        let profileResult = try await ensureAppleProfile(
+            team: team,
+            session: session,
+            bundleIdentifier: bundleIdentifier,
+            forceRefresh: forceProfileRefresh
+        )
+        return (credential, profileResult.profile, profileResult.wildcard)
+    }
+
+    private func ensureAppleCertificate(
+        team: ALTTeam,
+        session: ALTAppleAPISession
+    ) async throws -> SigningCredential {
+        if let existing = credentials.first(where: {
+            $0.generatedByAppleAccount
+                && $0.teamIdentifier == team.identifier
+                && !$0.isExpired
+        }) {
+            return existing
+        }
+
+        let certificates = try await AppleSignInBridge.fetchCertificates(team: team, session: session)
+        guard certificates.isEmpty else {
+            throw AppleAccountError.certificateConflict
+        }
+
+        let certificate = try await AppleSignInBridge.addCertificate(
+            machineName: "Black Bundle - \(UIDevice.current.name)",
+            team: team,
+            session: session
+        )
+        let p12 = try certificate.encryptedP12Data(password: "")
+        let credential = try await storeGeneratedCredential(
+            data: p12,
+            password: "",
+            teamIdentifier: team.identifier,
+            serialNumber: certificate.serialNumber
+        )
+        appleCertificateSerial = certificate.serialNumber
+        return credential
+    }
+
+    private func ensureAppleProfile(
+        team: ALTTeam,
+        session: ALTAppleAPISession,
+        bundleIdentifier: String,
+        forceRefresh: Bool
+    ) async throws -> (profile: ProvisioningProfileRecord, wildcard: Bool) {
+        if !forceRefresh,
+           let existing = profiles.first(where: {
+               $0.teamIdentifier == team.identifier
+                   && $0.isWildcard
+                   && !$0.isExpired
+                   && ($0.expirationDate ?? .distantPast) > Date().addingTimeInterval(86_400)
+           }) {
+            return (existing, true)
+        }
+
+        let appIDs = try await AppleSignInBridge.fetchAppIDs(team: team, session: session)
+        let wildcardIdentifier = "\(team.identifier).*"
+        var wildcard = appIDs.first {
+            $0.bundleIdentifier == "*" || $0.bundleIdentifier == wildcardIdentifier
+        }
+
+        if wildcard == nil {
+            wildcard = try? await AppleSignInBridge.addAppID(
+                name: "Black Bundle Wildcard",
+                bundleIdentifier: "*",
+                team: team,
+                session: session
+            )
+        }
+
+        if let wildcard {
+            do {
+                let profile = try await AppleSignInBridge.fetchProfile(
+                    appID: wildcard,
+                    deviceType: .iphone,
+                    team: team,
+                    session: session
+                )
+                let record = try await storeGeneratedProfile(
+                    data: profile.data,
+                    name: profile.name,
+                    teamIdentifier: team.identifier
+                )
+                return (record, true)
+            } catch {
+                // Fall through to an explicit App ID profile if the account
+                // does not support wildcard profiles.
+            }
+        }
+
+        let explicitIdentifier = "\(team.identifier).\(BundleIdentifier.normalized(bundleIdentifier))"
+        var explicit = appIDs.first {
+            $0.bundleIdentifier == explicitIdentifier || $0.bundleIdentifier == bundleIdentifier
+        }
+        if explicit == nil {
+            explicit = try await AppleSignInBridge.addAppID(
+                name: "Black Bundle \(bundleIdentifier)",
+                bundleIdentifier: BundleIdentifier.normalized(bundleIdentifier),
+                team: team,
+                session: session
+            )
+        }
+        guard let explicit else {
+            throw AppleAccountError.appID("Apple did not return an App ID for \(bundleIdentifier).")
+        }
+        let profile = try await AppleSignInBridge.fetchProfile(
+            appID: explicit,
+            deviceType: .iphone,
+            team: team,
+            session: session
+        )
+        let record = try await storeGeneratedProfile(
+            data: profile.data,
+            name: profile.name,
+            teamIdentifier: team.identifier
+        )
+        return (record, false)
+    }
+
+    func prepareAppleSigning() async {
+        guard !appleBusy, appleAccount != nil else {
+            showAppleAccount = true
+            return
+        }
+        appleBusy = true
+        appleAuthMessage = "Creating an Apple signing certificate and wildcard profile…"
+        defer { appleBusy = false }
+
+        do {
+            let assets = try await ensureAppleSigningAssets(bundleIdentifier: "com.blackbundle.bootstrap")
+            appleAuthState = .ready
+            appleAuthMessage = assets.usedWildcardProfile
+                ? "Ready. A wildcard development profile covers every app bundle."
+                : "Ready. Profiles are created per app bundle."
+        } catch {
+            appleAuthState = .failed(error.localizedDescription)
+            appleAuthMessage = error.localizedDescription
+        }
+    }
+
+    func resetAppleCertificate() async {
+        guard !appleBusy, appleAccount != nil else { return }
+        appleBusy = true
+        appleAuthMessage = "Revoking the existing development certificate…"
+        defer { appleBusy = false }
+
+        do {
+            let session = try await ensureAppleSession()
+            let team = try await currentAppleTeam(session: session)
+            let certificates = try await AppleSignInBridge.fetchCertificates(team: team, session: session)
+            for certificate in certificates {
+                try await AppleSignInBridge.revokeCertificate(certificate, team: team, session: session)
+            }
+
+            for credential in credentials where credential.generatedByAppleAccount && credential.teamIdentifier == team.identifier {
+                try? AppPaths.fileManager.removeItem(at: AppPaths.p12URL(fileName: credential.fileName))
+                KeychainStore.deletePassword(for: credential.id)
+                credentials.removeAll { $0.id == credential.id }
+            }
+            appleCertificateSerial = nil
+            appleAuthState = .ready
+            appleAuthMessage = "Certificate reset. The next install creates a new one."
+            saveState()
+        } catch {
+            appleAuthState = .failed(error.localizedDescription)
+            appleAuthMessage = error.localizedDescription
+        }
+    }
+
+    private func storeGeneratedCredential(
+        data: Data,
+        password: String,
+        teamIdentifier: String,
+        serialNumber: String?
+    ) async throws -> SigningCredential {
+        let report = try await Task.detached(priority: .userInitiated) {
+            try RorkSigner.checkPKCS12Identity(data, password: password)
+        }.value
+
+        let leaf = report.leafCertificate
+        let id = UUID()
+        let fileName = "\(id.uuidString).p12"
+        do {
+            try data.write(to: AppPaths.p12URL(fileName: fileName), options: .atomic)
+            try KeychainStore.setPassword(password, for: id)
+        } catch {
+            try? AppPaths.fileManager.removeItem(at: AppPaths.p12URL(fileName: fileName))
+            KeychainStore.deletePassword(for: id)
+            throw error
+        }
+
+        let record = SigningCredential(
+            id: id,
+            fileName: fileName,
+            subjectCommonName: leaf.subjectCommonName,
+            organizationName: leaf.subjectOrganizationName.isEmpty ? nil : leaf.subjectOrganizationName,
+            keyAlgorithm: leaf.keyAlgorithm,
+            expirationDate: leaf.expirationDate,
+            importedAt: Date(),
+            serialNumber: serialNumber,
+            teamIdentifier: teamIdentifier,
+            generatedByAppleAccount: true
+        )
+        credentials.insert(record, at: 0)
+        saveState()
+        return record
+    }
+
+    private func storeGeneratedProfile(
+        data: Data,
+        name: String,
+        teamIdentifier: String
+    ) async throws -> ProvisioningProfileRecord {
+        let decoded = try await Task.detached(priority: .userInitiated) {
+            try RorkSigner.decodeProvisioningProfile(data)
+        }.value
+        let details = ProfileInspector.details(from: data)
+
+        let id = UUID()
+        let fileName = "\(id.uuidString).mobileprovision"
+        try data.write(to: AppPaths.profileURL(fileName: fileName), options: .atomic)
+
+        let record = ProvisioningProfileRecord(
+            id: id,
+            fileName: fileName,
+            name: name.isEmpty ? "Apple Account profile" : name,
+            teamIdentifier: decoded.teamIdentifier.isEmpty ? teamIdentifier : decoded.teamIdentifier,
+            teamName: details.teamName,
+            applicationIdentifier: decoded.applicationIdentifier,
+            profileUUID: details.uuid,
+            expirationDate: decoded.expirationDate ?? details.expirationDate,
+            deviceCount: details.deviceCount,
+            developerCertificateCount: decoded.developerCertificatesDER.count,
+            importedAt: Date()
+        )
+        profiles.insert(record, at: 0)
+        saveState()
+        return record
+    }
+
     // MARK: IPA import
 
-    func importIPA(from source: URL) async {
-        guard !importing else { return }
+    @discardableResult
+    func importIPA(from source: URL) async -> UUID? {
+        guard !importing else { return nil }
         guard source.pathExtension.lowercased() == "ipa" else {
             presentError("Import failed", "Choose a file with the .ipa extension.")
-            return
+            return nil
         }
 
         importing = true
@@ -226,8 +944,10 @@ final class AppModel {
 
             importProgress = "Reading app info…"
             await refreshMetadata(appID: id)
+            return id
         } catch {
             presentError("Import failed", error.localizedDescription)
+            return nil
         }
     }
 
@@ -627,7 +1347,18 @@ final class AppModel {
             }
             session.complete(outcome)
             await rescheduleRefreshNotifications()
+
+            if autoInstallAfterSigning == app.id {
+                autoInstallAfterSigning = nil
+                storeActionStatus = "Installing \(app.displayName)…"
+                try? await Task.sleep(for: .milliseconds(300))
+                install(appID: app.id)
+            }
         } catch {
+            if autoInstallAfterSigning == app.id {
+                autoInstallAfterSigning = nil
+                storeActionStatus = nil
+            }
             if let index = apps.firstIndex(where: { $0.id == app.id }) {
                 apps[index].lastError = error.localizedDescription
                 saveState()
@@ -712,6 +1443,7 @@ final class AppModel {
                         ? "\(app.displayName) was installed on this device."
                         : "iOS accepted the install request. The app should appear on your Home Screen shortly."
                 )
+                storeActionStatus = usePairing ? "Installed \(app.displayName)." : "Install requested."
             } catch {
                 if usePairing,
                    directInstallEnabled,
@@ -729,6 +1461,7 @@ final class AppModel {
                         )
                     } catch let directError {
                         installPhase = nil
+                        storeActionStatus = nil
                         alert = UserAlert(
                             title: "Install failed",
                             message: "Pairing install failed: \(pairingError.localizedDescription)\n\nDirect install failed: \(directError.localizedDescription)\n\nSet up Device install, start the built-in tunnel, or share the signed IPA and use a companion tool."
@@ -738,6 +1471,7 @@ final class AppModel {
                 }
 
                 installPhase = nil
+                storeActionStatus = nil
                 alert = UserAlert(
                     title: "Install failed",
                     message: "\(error.localizedDescription)\n\nIf this is a normal iOS device, set up Device install in Settings or in the app details. You can also share the signed IPA and install it with a companion tool."
@@ -782,7 +1516,7 @@ final class AppModel {
     }
 
     var refreshableApps: [LibraryApp] {
-        apps.filter { isRefreshDue($0) && hasNewerProfile(for: $0) }
+        apps.filter { isRefreshDue($0) && (hasNewerProfile(for: $0) || appleAccount != nil) }
     }
 
     func newestAvailableProfile(for app: LibraryApp) -> ProvisioningProfileRecord? {
@@ -936,7 +1670,7 @@ final class AppModel {
             return
         }
 
-        let due = apps.filter { isRefreshDue($0) && hasNewerProfile(for: $0) }
+        let due = apps.filter { isRefreshDue($0) && (hasNewerProfile(for: $0) || appleAccount != nil) }
         let anyDue = apps.contains(where: { isRefreshDue($0) })
         guard !due.isEmpty else {
             if force || anyDue {
@@ -991,15 +1725,42 @@ final class AppModel {
         let bundleID = BundleIdentifier.normalized(options.bundleIdentifier)
         let newest = newestAvailableProfile(for: app)
         let savedProfile = profiles.first(where: { $0.id == app.signedProfileID })
+        var activeCredential = credential
+        var selectedProfile: ProvisioningProfileRecord?
 
-        if requireNewerProfile {
-            guard hasNewerProfile(for: app) else {
-                autoRefreshStatus = "Import a fresh provisioning profile to refresh \(app.displayName)."
-                return
+        if let newest,
+           (newest.expirationDate ?? .distantPast) > (app.signedProfileExpiration ?? .distantPast) {
+            selectedProfile = newest
+        } else if appleAccount != nil {
+            autoRefreshStatus = "Requesting a fresh Apple Account profile for \(app.displayName)…"
+            do {
+                let assets = try await ensureAppleSigningAssets(
+                    bundleIdentifier: bundleID,
+                    forceProfileRefresh: true
+                )
+                activeCredential = assets.credential
+                selectedProfile = assets.profile
+            } catch {
+                if !requireNewerProfile {
+                    selectedProfile = newest ?? savedProfile
+                } else {
+                    autoRefreshStatus = "Could not create a fresh Apple profile for \(app.displayName): \(error.localizedDescription)"
+                    return
+                }
             }
+        } else {
+            selectedProfile = newest ?? savedProfile
         }
 
-        guard let profile = newest ?? savedProfile else {
+        if requireNewerProfile,
+           (selectedProfile?.expirationDate ?? .distantPast) <= (app.signedProfileExpiration ?? .distantPast) {
+            autoRefreshStatus = appleAccount == nil
+                ? "Import a fresh provisioning profile to refresh \(app.displayName)."
+                : "Apple did not return a newer profile for \(app.displayName). Try again later."
+            return
+        }
+
+        guard let profile = selectedProfile else {
             autoRefreshStatus = "No matching provisioning profile is available for \(app.displayName)."
             return
         }
@@ -1010,11 +1771,11 @@ final class AppModel {
 
         let ipaURL = AppPaths.importURL(fileName: app.ipaFileName)
         let outputURL = signedOutputURL(for: app, displayName: options.displayName)
-        let p12URL = AppPaths.p12URL(fileName: credential.fileName)
+        let p12URL = AppPaths.p12URL(fileName: activeCredential.fileName)
         let profileURL = AppPaths.profileURL(fileName: profile.fileName)
 
         do {
-            let password = try KeychainStore.password(for: credential.id)
+            let password = try KeychainStore.password(for: activeCredential.id)
             let outcome = try await Task.detached(priority: .userInitiated) {
                 try SigningService.sign(
                     ipaURL: ipaURL,
@@ -1041,9 +1802,9 @@ final class AppModel {
                 apps[index].lastRefreshedAt = Date()
                 apps[index].signedBundleIdentifier = bundleID
                 apps[index].signedVersion = outputVersion.isEmpty ? app.version : outputVersion
-                apps[index].signedCredentialName = credential.displayName
+                apps[index].signedCredentialName = activeCredential.displayName
                 apps[index].signedProfileName = profile.displayName
-                apps[index].signedCredentialID = credential.id
+                apps[index].signedCredentialID = activeCredential.id
                 apps[index].signedProfileID = profile.id
                 apps[index].signedProfileExpiration = profile.expirationDate
                 apps[index].refreshOptions = options
@@ -1200,7 +1961,7 @@ final class AppModel {
         } else {
             presentError(
                 "Unsupported file",
-                "Open an .ipa from Files to add it to Black Bundle. Certificates and profiles are imported from the Signing tab."
+                "Open an .ipa from Files to add it to Black Bundle. Apple Account signing is in Store; manual certificates and profiles are in Settings → Manual signing files."
             )
         }
     }

@@ -20,13 +20,13 @@ struct RootView: View {
         @Bindable var model = model
 
         TabView(selection: $model.tab) {
+            StoreView()
+                .tabItem { Label("Store", systemImage: "bag.fill") }
+                .tag(AppModel.Tab.store)
+
             LibraryView()
                 .tabItem { Label("Apps", systemImage: "square.grid.2x2") }
                 .tag(AppModel.Tab.library)
-
-            CredentialsView()
-                .tabItem { Label("Signing", systemImage: "key.fill") }
-                .tag(AppModel.Tab.credentials)
 
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }

@@ -24,6 +24,7 @@ struct SignFlowView: View {
     @State private var preflightKeyUsed = ""
     @State private var seededDisplayName = ""
     @State private var seededVersion = ""
+    @State private var preparingAppleProfile = false
 
     private var app: LibraryApp? {
         model.apps.first(where: { $0.id == appID })
@@ -97,6 +98,9 @@ struct SignFlowView: View {
                 )
             }
             .onAppear { seed() }
+            .sheet(isPresented: $model.showAppleAccount) {
+                AppleAccountView()
+            }
             .onChange(of: app?.bundleIdentifier) { _, newValue in
                 if bundleID.isEmpty, let newValue, !newValue.isEmpty {
                     bundleID = newValue
@@ -134,17 +138,55 @@ struct SignFlowView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Label("Signing files needed", systemImage: "key.fill")
                             .font(.subheadline.bold())
-                        Text("Import a .p12 signing certificate and a .mobileprovision profile first.")
+                        Text("Use your Apple Account or import a .p12 certificate and .mobileprovision profile in Settings → Manual signing files.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Button("Close and open Signing") {
-                            model.tab = .credentials
+                        if model.appleAccount == nil {
+                            Button("Sign in with Apple Account") {
+                                model.showAppleAccount = true
+                            }
+                            .font(.caption.bold())
+                        } else {
+                            Button {
+                                prepareAppleAssets()
+                            } label: {
+                                if preparingAppleProfile {
+                                    HStack(spacing: 7) {
+                                        ProgressView().controlSize(.small)
+                                        Text("Creating profile…")
+                                    }
+                                } else {
+                                    Text("Create profile with Apple Account")
+                                }
+                            }
+                            .font(.caption.bold())
+                            .disabled(preparingAppleProfile)
+                        }
+                        Button("Open Store") {
+                            model.tab = .store
                             dismiss()
                         }
                         .font(.caption.bold())
                     }
                     .padding(.vertical, 4)
                 } else {
+                    if model.appleAccount != nil {
+                        Button {
+                            prepareAppleAssets()
+                        } label: {
+                            HStack(spacing: 7) {
+                                if preparingAppleProfile {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Image(systemName: "person.badge.key")
+                                }
+                                Text(preparingAppleProfile ? "Creating Apple profile…" : "Use Apple Account for this bundle")
+                            }
+                        }
+                        .font(.caption.bold())
+                        .disabled(preparingAppleProfile)
+                    }
+
                     Picker("Certificate", selection: $credentialID) {
                         Text("Choose a certificate").tag(UUID?.none)
                         ForEach(model.credentials) { credential in
@@ -319,6 +361,30 @@ struct SignFlowView: View {
 
         preflight = result
         preflightKeyUsed = key
+    }
+
+    private func prepareAppleAssets() {
+        guard !preparingAppleProfile else { return }
+        let normalized = BundleIdentifier.normalized(bundleID)
+        guard !normalized.isEmpty else {
+            model.presentError("Bundle identifier needed", "Enter a bundle identifier before creating an Apple profile.")
+            return
+        }
+
+        preparingAppleProfile = true
+        Task { @MainActor in
+            defer { preparingAppleProfile = false }
+            do {
+                let assets = try await model.ensureAppleSigningAssets(bundleIdentifier: normalized)
+                credentialID = assets.credential.id
+                profileID = assets.profile.id
+                if !assets.usedWildcardProfile {
+                    removeExtensions = true
+                }
+            } catch {
+                model.presentError("Apple Account signing", error.localizedDescription)
+            }
+        }
     }
 
     private func startSigning() {

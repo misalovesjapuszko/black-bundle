@@ -18,6 +18,48 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
+                    Button {
+                        model.showAppleAccount = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: model.appleAccount == nil ? "person.crop.circle.badge.plus" : "person.crop.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(.indigo)
+                                .frame(width: 34, height: 34)
+                                .background(.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(model.appleAccount == nil ? "Sign in with Apple Account" : "Apple Account")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                Text(model.appleAccount.map { "\($0.teamName) · \($0.teamType)" }
+                                     ?? "Create certificates and profiles on-device.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 0)
+
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+
+                    Button {
+                        model.showCredentials = true
+                    } label: {
+                        Label("Manual signing files", systemImage: "key.fill")
+                    }
+                } header: {
+                    Text("Signing account")
+                } footer: {
+                    Text("Apple Account provisioning creates the certificate and profile automatically. Manual .p12 and .mobileprovision imports remain available for advanced use.")
+                }
+
+                Section {
                     Toggle("Fast mode (no compression)", isOn: $model.fastMode)
                 } header: {
                     Text("Signing")
@@ -225,6 +267,12 @@ struct SettingsView: View {
                 PairingSetupView(
                     isBusy: model.installingAppID != nil || model.signingSession?.isRunning == true
                 )
+            }
+            .sheet(isPresented: $model.showAppleAccount) {
+                AppleAccountView()
+            }
+            .sheet(isPresented: $model.showCredentials) {
+                CredentialsView()
             }
             .confirmationDialog(
                 "Delete signed IPAs?",

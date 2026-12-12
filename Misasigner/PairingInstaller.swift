@@ -79,6 +79,27 @@ enum PairingInstaller {
         )) != nil
     }
 
+    /// The UDID embedded in the pairing record. Apple's developer API needs
+    /// this to register the device before it can issue a development profile.
+    static var deviceUDID: String? {
+        guard let data = try? Data(contentsOf: pairingFileURL),
+              let object = try? PropertyListSerialization.propertyList(
+                from: data,
+                options: [],
+                format: nil
+              ),
+              let dictionary = object as? [String: Any] else {
+            return nil
+        }
+        for key in ["UDID", "UniqueDeviceID", "TargetDeviceUDID"] {
+            if let value = dictionary[key] as? String,
+               !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return value
+            }
+        }
+        return nil
+    }
+
     static func removePairingFile() {
         try? FileManager.default.removeItem(at: pairingFileURL)
     }
